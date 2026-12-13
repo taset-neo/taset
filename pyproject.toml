@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taset"
+version = "0.7.1"
+description = "Private, source-grounded workspace memory"
+requires-python = ">=3.11"
+dependencies = ["cryptography>=44,<48", "mcp>=1.30,<2", "pyjwt[crypto]>=2.10,<3", "pypdf>=5,<7", "audioop-lts>=0.2,<1; python_version >= '3.13'", "PyAudioWPatch==0.2.12.9; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+desktop = ["PySide6-Essentials>=6.8,<7"]
+keychain = ["keyring>=25,<27; sys_platform == 'darwin'"]
+
+[project.scripts]
+taset = "taset_neo.cli:main"
+
+[project.gui-scripts]
+taset-desktop = "taset_neo.desktop:main"
+
+[tool.setuptools.packages.find]
+include = ["taset_neo*"]
+
+[tool.setuptools.package-data]
+taset_neo = ["*.swift", "*.html", "*.js", "*.css", "*.qss", "*.png", "*.ps1", "*.json", "logos/*.svg"]

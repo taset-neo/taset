@@ -1,0 +1,7 @@
+**
+!pyproject.toml
+!taset_neo/
+!taset_neo/*.py
+!taset_neo/*.css
+!taset_neo/*.html
+!taset_neo/*.js

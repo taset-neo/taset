@@ -1,0 +1,8 @@
+services:
+  owner:
+    extends:
+      file: compose.yaml
+      service: memory
+    command: ["serve-review", "--listen", "0.0.0.0", "--issuer", "${TASET_ISSUER}", "--origin", "${TASET_OWNER_ORIGIN:?owner HTTPS origin required}", "--subject", "${TASET_SUBJECT}", "--public-key", "/run/secrets/issuer.pem"]
+    ports: !override
+      - "127.0.0.1:8802:8802"

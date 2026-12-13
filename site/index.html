@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taset Neo — it remembers your workday</title>
+<meta name="description" content="Taset Neo keeps a private, searchable memory of your workday on your Mac, so you and the AI agents you work with never start from zero. Beta for macOS.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/mira.png">
+<style>
+/* Paper, ink, one sage accent and one amber, the same tokens as the app (neo/taset_neo/desktop.py).
+   Every text colour reaches at least 4.5:1 on the backgrounds it sits on, in both themes. */
+:root{
+  --canvas:#F5F0E6; --surface:#FBF8F1; --field:#FFFDF8;
+  --ink:#1E1A15; --soft:#443E36; --muted:#5E5549;
+  --line:#E3DACA; --line-strong:#CFC4B0;
+  --accent:#2F5A3F; --accent-soft:#E3EBE0; --warn:#754A08;
+  --serif:"Iowan Old Style","Charter","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --w:1180px; --pad:clamp(20px,4.5vw,48px); --bar:58px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --canvas:#1A1814; --surface:#221F1A; --field:#1E1B17;
+  --ink:#EFE7D8; --soft:#D6CDBD; --muted:#ADA393;
+  --line:#2F2B24; --line-strong:#433D33;
+  --accent:#9AC2A3; --accent-soft:#243029; --warn:#E0B66C;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font:17px/1.55 var(--sans)}
+@media (prefers-color-scheme:dark){body{-webkit-font-smoothing:antialiased}}
+a{color:inherit}
+p{margin:0;text-wrap:pretty}
+h1,h2{font-family:var(--serif);font-weight:500;letter-spacing:-.012em;margin:0;text-wrap:balance}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 var(--pad)}
+.meta{font-size:14px;color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+
+.btn{display:inline-flex;align-items:center;gap:10px;font:500 16px/1 var(--sans);text-decoration:none;border-radius:9px;
+  padding:15px 22px;border:1px solid transparent;cursor:pointer;background:var(--ink);color:var(--canvas);transition:background .16s}
+.btn:hover{background:var(--accent)}
+.btn.small{font-size:15px;padding:10px 15px;border-radius:8px}
+.btn svg{width:17px;height:17px;flex:none}
+.link{color:var(--accent);text-underline-offset:4px;font-weight:500}
+
+header{position:relative;z-index:3;height:var(--bar)}
+header .wrap{display:flex;align-items:center;gap:26px;height:100%}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:500 19px/1 var(--serif)}
+.brand img{height:34px;width:auto}
+header nav{display:flex;gap:24px;margin-left:auto;font-size:15px}
+header nav a{text-decoration:none;color:var(--soft)}
+header nav a:hover{color:var(--ink)}
+@media (max-width:760px){header nav{display:none}header .btn{margin-left:auto}}
+
+/* One view: the words on the left, a day passing on the right. */
+.view{position:relative;min-height:calc(100svh - var(--bar));display:flex;align-items:center;overflow:hidden}
+#scene{position:absolute;top:0;bottom:0;right:0;left:45%;width:55%;height:100%;display:block;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 20%),linear-gradient(to top,transparent 0,#000 9%),linear-gradient(to bottom,transparent 0,#000 7%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent 0,#000 20%),linear-gradient(to top,transparent 0,#000 9%),linear-gradient(to bottom,transparent 0,#000 7%);
+  mask-composite:intersect}
+.view .wrap{position:relative;z-index:1;width:100%;padding-top:28px;padding-bottom:36px}
+.say{max-width:480px}
+.tag{display:inline-flex;align-items:center;gap:9px;font:500 13px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:22px}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+h1{font-size:clamp(38px,5.2vw,66px);line-height:1.03}
+h1 span{display:block;white-space:nowrap}
+.lede{font-size:clamp(17.5px,1.55vw,20px);line-height:1.5;color:var(--soft);margin:20px 0 24px}
+.facts{list-style:none;margin:0 0 28px;padding:0;display:grid;gap:11px;font-size:16px;color:var(--soft)}
+.facts li{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:baseline}
+.facts b{color:var(--ink);font-weight:600}
+.facts li > span{font:500 13px/1 var(--mono);color:var(--accent)}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.cta-note{margin-top:14px}
+.steps{margin-top:22px;padding-top:16px;border-top:1px solid var(--line-strong);font-size:14.5px;color:var(--soft)}
+.steps b{font:500 13px/1 var(--mono);color:var(--accent);margin-right:6px}
+.steps span{white-space:nowrap;margin-right:16px}
+
+.now{position:absolute;z-index:1;right:var(--pad);bottom:30px;text-align:right;font:500 13px/1.5 var(--mono);color:var(--soft);
+  background:color-mix(in srgb,var(--canvas) 86%,transparent);border:1px solid var(--line-strong);border-radius:8px;padding:9px 13px;max-width:min(340px,80vw)}
+.now b{display:block;color:var(--accent);letter-spacing:.06em;font-weight:500}
+.now em{display:block;font-style:normal;color:var(--muted);font-size:13px}
+
+@media (max-width:880px){
+  .view{display:block;min-height:0}
+  #scene{position:relative;left:0;width:100%;height:27svh;min-height:190px;
+    -webkit-mask-image:linear-gradient(to top,transparent 0,#000 16%);mask-image:linear-gradient(to top,transparent 0,#000 16%);
+    -webkit-mask-composite:source-over;mask-composite:add}
+  .view .wrap{padding-top:6px;padding-bottom:30px}
+  .now{position:absolute;top:10px;bottom:auto;right:12px;padding:5px 10px;line-height:1.35}
+  .now em{display:none}
+  h1{font-size:clamp(34px,9.4vw,48px)}
+  .tag{margin-bottom:14px}
+  .lede{margin:14px 0 18px}
+  .say{display:flex;flex-direction:column;max-width:none}
+  .cta{order:3}.cta-note{order:4}
+  .facts{order:5;gap:9px;margin:22px 0 0;font-size:15.5px}
+  .facts .d,.steps{display:none}
+}
+
+/* Below the view: answers on request, closed until asked for. */
+.more{border-top:1px solid var(--line);padding:34px 0 56px}
+.more .wrap{max-width:860px}
+.more h2{font-size:24px;margin-bottom:10px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:16px 28px 16px 0;font-weight:600;font-size:16.5px;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:4px;top:13px;font:400 22px/1 var(--mono);color:var(--muted)}
+details[open] summary::after{content:"–"}
+details > div{padding:0 0 22px;color:var(--soft);font-size:16px;display:grid;gap:12px;max-width:68ch}
+details ol,details ul{margin:0;padding-left:20px;display:grid;gap:8px}
+code{font:.88em var(--mono);background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+form{display:grid;gap:18px;margin-top:4px}
+form label,form legend{display:block;font-weight:600;font-size:15px;margin-bottom:7px;padding:0;color:var(--ink)}
+fieldset{border:0;margin:0;padding:0}
+.checks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.checks label{display:flex;align-items:center;gap:7px;font-weight:400;margin:0;color:var(--soft)}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line-strong);border-radius:6px;padding:11px 13px}
+textarea{min-height:92px;resize:vertical}
+::placeholder{color:var(--muted);opacity:1}
+form .btn{justify-self:start}
+footer{border-top:1px solid var(--line);padding:22px 0;font-size:14px;color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/mira.png" alt="">Taset Neo</a>
+    <nav aria-label="More">
+      <a href="#records">What it records</a>
+      <a href="#install">Install</a>
+      <a href="#join">Invitation</a>
+    </nav>
+    <a class="btn small" href="Taset-Neo-Mac.dmg" download>Download</a>
+  </div>
+</header>
+
+<main id="top">
+<section class="view">
+  <canvas id="scene" role="img" aria-label="A house, a tree and a pond drawn in text characters, as a year passes: blossom, summer, falling leaves and snow."></canvas>
+  <div class="wrap">
+    <div class="say">
+      <div class="tag"><i></i>Beta for Mac</div>
+      <h1><span>Taset remembers</span><span>your workday.</span></h1>
+      <p class="lede">It reads the words in the window in front of you and keeps them on your Mac. You and your AI agents can ask about any of it, tomorrow or next winter.</p>
+      <ul class="facts">
+        <li><span>01</span><p><b>Ask, and get the moment back.</b> <span class="d">“What did I promise Acme on Tuesday?” Every answer shows where it came from.</span></p></li>
+        <li><span>02</span><p><b>Agents stop starting from zero.</b> <span class="d">Claude Code and Codex read the context you choose to share.</span></p></li>
+        <li><span>03</span><p><b>Words only, on your Mac.</b> <span class="d">No screenshots kept, no video, no account, nothing uploaded.</span></p></li>
+      </ul>
+      <div class="cta">
+        <a class="btn" href="Taset-Neo-Mac.dmg" download>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4L6 9M4 16h12"/></svg>
+          Download for Mac
+        </a>
+        <a class="link" href="#join">Ask for an invitation</a>
+        <a class="link" id="watch" href="#" target="_blank" rel="noopener" hidden>Watch the 90-second explainer</a>
+      </div>
+      <p class="meta cta-note">Free beta · version 0.7.1 · 59 MB · Apple silicon, macOS 26 or later</p>
+      <p class="steps"><span><b>1</b>Install</span><span><b>2</b>Turn on recording</span><span><b>3</b>Ask</span></p>
+    </div>
+  </div>
+  <div class="now" aria-hidden="true"><b id="clock">14 APR</b><span id="moment">Slack · you took the SSO bug</span><em>An example year, remembered</em></div>
+</section>
+
+<section class="more">
+  <div class="wrap">
+    <details id="records">
+      <summary>What it records, and what it never does</summary>
+      <div>
+        <p>About every ten seconds, Taset reads the text of the window in front: the words, the app, the window title and, in a browser, the page address. It slows down when you are idle.</p>
+        <ul>
+          <li>No screenshots or video are kept. For the few apps that expose no text, you can let it recognise the words in that one window; the picture is discarded at once.</li>
+          <li>It listens only during a meeting recording you start yourself.</li>
+          <li>Everything stays in one folder on your Mac, <code>~/.taset-neo</code>. There is no account and no upload.</li>
+          <li>You choose apps and sites to leave out, pause it from the menu bar, and delete any source or everything.</li>
+          <li>An AI provider sees only the excerpts an agent you connected reads, under your own account with them.</li>
+        </ul>
+      </div>
+    </details>
+    <details id="install">
+      <summary>Install it in about a minute</summary>
+      <div>
+        <ol>
+          <li><b>Download and install.</b> Open the disk image and double-click <em>Install Taset Neo</em>.</li>
+          <li><b>Tell macOS you trust it.</b> This beta is signed by us, not through Apple, so macOS asks first. Open System Settings, Privacy &amp; Security, scroll down and choose Open Anyway. You may be asked up to three times.</li>
+          <li><b>Turn on recording.</b> Get started walks you through one switch in System Settings. The card turns green by itself when it worked.</li>
+          <li><b>Ask.</b> Type a question on Today, or connect an agent under Connections and ask it “what was I working on this morning?”</li>
+        </ol>
+        <p id="watchinstall" hidden>Prefer to watch? <a class="link" id="watchlink" href="#" target="_blank" rel="noopener">The explainer video</a> shows the two things macOS asks, step by step.</p>
+        <p>It needs an Apple silicon Mac on macOS 26 or later, and about 150 MB of disk per day of recording. It keeps recording from the menu bar when the window is closed; quit it there to stop.</p>
+        <p>To remove it, quit it, move the app to the Trash and delete the folder <code>~/.taset-neo</code>.</p>
+        <p id="feedback" hidden>Found a problem? <a class="link" id="feedbacklink" href="#" target="_blank" rel="noopener">Open an issue on GitHub</a> with what you did, what you expected and what happened. Please don't send your memory folder.</p>
+      </div>
+    </details>
+    <details id="agent" hidden>
+      <summary>Or let your agent install it</summary>
+      <div>
+        <p>Paste this into Claude Code or Codex. It installs the Terminal version and connects itself. Recording stays off until you run <code>taset</code> and say yes yourself.</p>
+        <p><code id="agentprompt"></code></p>
+        <p><button class="btn small" id="agentcopy" type="button">Copy</button></p>
+      </div>
+    </details>
+    <details id="join" hidden>
+      <summary>Ask for an invitation</summary>
+      <div>
+        <p>The beta opens to about fifteen people a week. Three answers help us invite the right people first. This opens a GitHub issue with your answers filled in; nothing is sent from this page.</p>
+        <form id="joinform">
+          <fieldset>
+            <legend>Which agents do you use?</legend>
+            <div class="checks">
+              <label><input type="checkbox" name="agent" value="Claude Code">Claude Code</label>
+              <label><input type="checkbox" name="agent" value="Codex">Codex</label>
+              <label><input type="checkbox" name="agent" value="Cursor">Cursor</label>
+              <label><input type="checkbox" name="agent" value="Gemini CLI">Gemini CLI</label>
+              <label><input type="checkbox" name="agent" value="Other">Other</label>
+              <label><input type="checkbox" name="agent" value="None yet">None yet</label>
+            </div>
+          </fieldset>
+          <div>
+            <label for="jmac">Your Mac and macOS version</label>
+            <input type="text" id="jmac" name="mac" placeholder="MacBook Air M3, macOS 26.1" autocomplete="off" required>
+          </div>
+          <div>
+            <label for="jask">What would you ask a memory of your workday?</label>
+            <textarea id="jask" name="ask" placeholder="What did I tell the client last week about the deadline?" required></textarea>
+          </div>
+          <button type="submit" class="btn">Continue on GitHub</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Taset Neo · beta 0.7.1</span>
+    <span>This page loads no trackers, fonts or scripts from other sites.</span>
+  </div>
+</footer>
+
+<script>
+/* ---- Explainer video: set VIDEO to its address (for example the YouTube link) to show the two links. ---- */
+const VIDEO = "";
+if (VIDEO) {
+  for (const id of ["watch", "watchlink"]) document.getElementById(id).href = VIDEO;
+  document.getElementById("watch").hidden = false;
+  document.getElementById("watchinstall").hidden = false;
+}
+
+/* ---- Install with an agent: shown once the source is public. Set REPO to the repository's address. ---- */
+const REPO = "https://github.com/shubhamjoshipromail-svg/taset";
+if (REPO) {
+  const prompt = "Install Taset Neo from " + REPO + " for me. Follow the \"For agents\" section of its README exactly.";
+  document.getElementById("agent").hidden = false;
+  document.getElementById("agentprompt").textContent = prompt;
+  document.getElementById("agentcopy").addEventListener("click", event => {
+    navigator.clipboard.writeText(prompt).then(() => { event.target.textContent = "Copied"; });
+  });
+}
+
+/* ---- Invitation and feedback: both open a pre-filled issue on the public repository, so they stay off until
+   REPO is set. No address is kept in this page. ---- */
+const ISSUES = REPO ? REPO + "/issues/new" : "";
+if (ISSUES) {
+  const mail = (subject, body) => ISSUES + "?title=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  document.getElementById("join").hidden = false;
+  document.getElementById("feedback").hidden = false;
+  document.getElementById("feedbacklink").href = mail("Taset Neo beta feedback",
+    "Version (from the About window):\n\nWhat I did:\n\nWhat I expected:\n\nWhat happened:\n");
+  document.getElementById("joinform").addEventListener("submit", event => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    window.open(mail("Beta tester: how I'd use Taset Neo", [
+      "Agents I use: " + (form.getAll("agent").join(", ") || "not said"),
+      "My Mac: " + form.get("mac"),
+      "", "What I would ask it:", form.get("ask"), ""].join("\n")), "_blank", "noopener");
+  });
+} else {
+  document.querySelectorAll('a[href="#join"]').forEach(link => link.hidden = true);
+}
+/* A link to a closed answer opens it. */
+document.querySelectorAll('a[href^="#"]').forEach(link => link.addEventListener("click", () => {
+  const target = document.getElementById(link.getAttribute("href").slice(1));
+  if (target && target.tagName === "DETAILS") target.open = true;
+}));
+
+/* ---- The scene: one year passing, drawn as a fine grid of text characters. Our own drawing, no library.
+   Each frame fills two small grids, a character with its colour and a background colour per cell, and one
+   WebGL shader prints them from a sheet of characters. Everything is a smooth function of the time of year:
+   blossom, leaves turning and falling, snow settling and melting. `?season=0.6` opens it at a chosen point
+   (0 spring, 0.25 summer, 0.5 autumn, 0.75 winter). ---- */
+(() => {
+const cv = document.getElementById("scene");
+const dateEl = document.getElementById("clock"), momentEl = document.getElementById("moment");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const darkQ = matchMedia("(prefers-color-scheme: dark)");
+const asked = new URLSearchParams(location.search).get("season");
+const YEAR = 100, P0 = asked === null ? .07 : Number(asked) || 0;
+const MONTHS = ["MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC", "JAN", "FEB"];
+const MOMENTS = [
+  [0, "Slack · you took the SSO bug"],
+  [.12, "Notion · pricing draft, version 2"],
+  [.25, "Zoom · “revised pricing by Friday”"],
+  [.38, "Claude Code · changed auth.py, reason kept"],
+  [.5, "Docs · the Q3 plan, and what you cut"],
+  [.62, "Asked: what did I promise in June? Found."],
+  [.75, "Terminal · the fix you needed again"],
+  [.88, "A year of work, every line still findable"],
+];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const each = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.map(rgb) : rgb(v)]));
+/* Lists of four are spring, summer, autumn, winter. */
+const THEMES = {
+  light: each({
+    skyTop: ["#D9E8DD", "#D6E4E6", "#E9D5B4", "#C3CBCD"], skyLow: ["#F2F2E3", "#F4EFDD", "#F6E4C2", "#E2E4E0"], dusk: "#F0BE86",
+    cloud: ["#A3AFA2", "#ADAC9C", "#B49A76", "#8A9395"], cloudBg: ["#FCFAF3", "#FCFAF3", "#FBF1DC", "#EEF0EE"],
+    farFg: "#8B9C92", farBg: "#C5D0C5", nearFg: "#60766A", nearBg: "#A3B5A6", pineFg: "#2B4735", pineBg: "#58765F",
+    grass: ["#5A8A4A", "#3C6943", "#8A682A", "#7B807A"], grassLight: ["#8BB571", "#6C9274", "#BA8A30", "#A0A59E"],
+    soilFar: ["#D1E2C0", "#C6D8B6", "#E3CE9C", "#D9D6C8"], soilNear: ["#B3CE9E", "#A6C298", "#D3B77C", "#C7C4B4"],
+    snow: "#FFFFFF", snowDim: "#E9EEF0", snowShade: "#B4C0C6",
+    water: "#4C7E86", waterBg: "#B2CECF", ice: "#D6E4E7", bark: "#3C2E22",
+    leafDark: "#2F5A3F", leafMid: "#4F8058", leafFresh: "#86B56A", gold: "#D49A2A", rust: "#A8461A",
+    blossom: "#C76A87", blossomLight: "#EFBAC8",
+    amber: "#B5791A", sunCore: "#F3C458", sunGlow: "#F8E0A8",
+    ink: "#1E1A15", wall: "#F8F2E4", roof: "#B88868", door: "#6A4B33", glassLit: "#F7D074", glass: "#BDD2D1",
+  }),
+  dark: each({
+    skyTop: ["#17221C", "#16201F", "#2B1F13", "#151A1F"], skyLow: ["#232C22", "#262922", "#3C2B16", "#22292C"], dusk: "#6A4219",
+    cloud: ["#5F6D61", "#676C5F", "#7C6848", "#5A646C"], cloudBg: ["#30372F", "#31362E", "#45351F", "#2E353A"],
+    farFg: "#586A5E", farBg: "#28322B", nearFg: "#77907F", nearBg: "#1C251F", pineFg: "#86AD90", pineBg: "#17211A",
+    grass: ["#8FC27A", "#86AD90", "#D6A64E", "#8A9088"], grassLight: ["#B3DB9A", "#A8CDB0", "#EBC983", "#B5BBB3"],
+    soilFar: ["#22301F", "#202C21", "#352B17", "#2A2D2B"], soilNear: ["#1B2819", "#1A251B", "#2C2312", "#232625"],
+    snow: "#DCE3E6", snowDim: "#B7C1C6", snowShade: "#7F8B91",
+    water: "#8FC0C2", waterBg: "#1E3235", ice: "#5B747A", bark: "#A48A6C",
+    leafDark: "#4E7F5C", leafMid: "#7DB08A", leafFresh: "#B3DB9A", gold: "#EBC060", rust: "#D9703A",
+    blossom: "#E58FA8", blossomLight: "#F5C6D2",
+    amber: "#E0B66C", sunCore: "#F6D488", sunGlow: "#6E5526",
+    ink: "#EFE7D8", wall: "#2E2A24", roof: "#5A4333", door: "#191613", glassLit: "#F2C25A", glass: "#3D5257",
+  }),
+};
+const GLYPHS = " .,:;'\"`-=+*~^_/\\|()[]oO0vVxX#%&@n";
+const GI = {}; [...GLYPHS].forEach((c, i) => GI[c] = i);
+const LEAVES = ".:;+*o&%#@";
+const HOUSE = ["         __          ", "    ____|  |_____    ", "   /             \\   ", "  /               \\  ", " /_________________\\ ",
+  "  |  ___     ___  |  ", "  | |_|_|   |_|_| |  ", "  |       _       |  ", "  |      | |      |  ", "  |______|_|______|  "];
+const HUT = ["   ____n_  ", "  /      \\ ", " /________\\", " | ##  _  |", " |____|_|_|"];
+
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mix4 = (list, w) => [0, 1, 2].map(i => list[0][i] * w[0] + list[1][i] * w[1] + list[2][i] * w[2] + list[3][i] * w[3]);
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
+const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, y) => noise(x, y) * .5 + noise(x * 2.1, y * 2.1) * .3 + noise(x * 4.3, y * 4.3) * .2;
+
+/* ---- Drawing surface: WebGL prints the grid; a plain canvas does the same job, slower, where WebGL is missing. ---- */
+const gl = cv.getContext("webgl", {antialias: false, alpha: false});
+const flat = gl ? null : cv.getContext("2d");
+let program, texF, texB, texA, uni = {};
+if (gl) {
+  const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `precision highp float;
+    uniform sampler2D uF,uB,uA;uniform vec2 uGrid,uCell;uniform float uTall,uCount;
+    void main(){
+      vec2 p=vec2(gl_FragCoord.x,uTall-gl_FragCoord.y),cell=floor(p/uCell),at=fract(p/uCell),uv=(cell+.5)/uGrid;
+      vec4 f=texture2D(uF,uv);vec3 b=texture2D(uB,uv).rgb;
+      float ink=texture2D(uA,vec2((floor(f.a*255.+.5)+at.x)/uCount,at.y)).a;
+      gl_FragColor=vec4(mix(b,f.rgb,ink),1.);
+    }`));
+  gl.linkProgram(program); gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(program, "a");
+  gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const texture = unit => {
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+      gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return tex;
+  };
+  texF = texture(0); texB = texture(1); texA = texture(2);
+  for (const name of ["uF", "uB", "uA", "uGrid", "uCell", "uTall", "uCount"]) uni[name] = gl.getUniformLocation(program, name);
+  gl.uniform1i(uni.uF, 0); gl.uniform1i(uni.uB, 1); gl.uniform1i(uni.uA, 2);
+}
+
+let coarser = 0, cols = 0, rows = 0, aw = 5, ah = 9, asp = .56, S = 1, H = 0, font = "";
+let FG, BG, ridgeA, ridgeB, pines, blades, branchG, branchT, leafD, leafR, leafQ, tips = [], flowers = [];
+let tree = {}, pond = {}, house = {};
+
+function size() {
+  const box = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cell = (box.width < 560 ? 6 : 8) + coarser * 2;         // the height of one character, in CSS pixels
+  ah = Math.max(6, Math.round(cell * dpr)); aw = Math.max(3, Math.round(cell * dpr * .56)); asp = aw / ah;
+  cv.width = Math.max(aw, Math.round(box.width * dpr)); cv.height = Math.max(ah, Math.round(box.height * dpr));
+  cols = Math.ceil(cv.width / aw); rows = Math.ceil(cv.height / ah);
+  S = Math.max(.3, Math.min(rows / 84, cols / 120)); H = Math.round(rows * .6);
+  FG = new Uint8Array(cols * rows * 4); BG = new Uint8Array(cols * rows * 4);
+  font = "600 " + Math.round(ah * .98) + 'px ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+  if (gl) {
+    const sheet = document.createElement("canvas"); sheet.width = aw * GLYPHS.length; sheet.height = ah;
+    const pen = sheet.getContext("2d"); pen.font = font; pen.textBaseline = "middle"; pen.textAlign = "center"; pen.fillStyle = "#fff";
+    [...GLYPHS].forEach((c, i) => { pen.save(); pen.beginPath(); pen.rect(i * aw, 0, aw, ah); pen.clip(); pen.fillText(c, i * aw + aw / 2, ah / 2 + ah * .04); pen.restore(); });
+    gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(uni.uGrid, cols, rows); gl.uniform2f(uni.uCell, aw, ah); gl.uniform1f(uni.uTall, cv.height); gl.uniform1f(uni.uCount, GLYPHS.length);
+  } else { flat.setTransform(1, 0, 0, 1, 0, 0); flat.font = font; flat.textBaseline = "top"; }
+  layout();
+}
+
+/* Everything that does not move is worked out once: ridges, the pine line, the tree's branches and where leaves can be. */
+function layout() {
+  ridgeA = new Float32Array(cols); ridgeB = new Float32Array(cols); pines = new Float32Array(cols); blades = new Float32Array(cols);
+  for (let x = 0; x < cols; x++) {
+    const X = x * asp / S;
+    const peak = (f, o) => 1 - Math.abs(((X * f + o) % 1 + 1) % 1 * 2 - 1);          // a row of pointed peaks
+    ridgeA[x] = H - S * (7 + 15 * peak(.017, .35) + 8 * peak(.039, .8) + 3 * peak(.097, .1) + 2 * noise(X * .4, 1));
+    ridgeB[x] = H - S * (3 + 8 * peak(.026, .9) + 5 * peak(.061, .2) + 2 * peak(.15, .5) + 1.5 * noise(X * .5, 6));
+    const spike = 1 - Math.abs((X * .45 + hash(Math.floor(X * .45), 5) * .6) % 1 - .5) * 2;
+    pines[x] = H - S * (1.2 + (2.2 + 3.5 * hash(Math.floor(X * .45), 2)) * spike * (.5 + noise(X * .05, 3)));
+    blades[x] = (1.5 + 4.5 * hash(x, 77) * (.5 + noise(X * .3, 8))) * Math.max(.6, S);
+  }
+  pond = {cx: cols * .5, cy: H + (rows - H) * .6, rx: cols * .19, ry: Math.max(2, (rows - H) * .27)};
+  const sprite = rows >= 60 ? HOUSE : HUT;
+  house = {sprite, x: Math.round(cols * .27), y: H + Math.round((rows - H) * .1) - sprite.length + 1, big: sprite === HOUSE};
+
+  tree = {x: cols * .75, base: Math.round(H + (rows - H) * .36)};
+  const cells = cols * rows;
+  branchG = new Uint8Array(cells); branchT = new Float32Array(cells); leafD = new Float32Array(cells); leafR = new Float32Array(cells); leafQ = new Float32Array(cells);
+  tips = [];
+  let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const segments = [];
+  (function grow(x, y, angle, len, thick, depth) {
+    const x2 = x + Math.cos(angle) * len, y2 = y - Math.sin(angle) * len;
+    segments.push([x, y, x2, y2, thick, angle]);
+    if (depth === 0) { tips.push([x2, y2]); return; }
+    if (depth < 4) tips.push([x2, y2]);
+    const n = depth > 4 ? 2 : rnd() < .4 ? 3 : 2;
+    for (let k = 0; k < n; k++)
+      grow(x2, y2, angle + (k - (n - 1) / 2) * (.72 + rnd() * .2) + (rnd() - .5) * .4 + (Math.PI / 2 - angle) * .12, len * (.66 + rnd() * .14), thick * .66, depth - 1);
+  })(tree.x * asp, tree.base, Math.PI / 2 + .06, 12 * S, 2.8 * S, 5);
+  for (const [x1, y1, x2, y2, thick, angle] of segments) {
+    const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 4), half = thick / 2;
+    const lean = Math.abs(Math.cos(angle)), g = lean < .35 ? "|" : lean > .93 ? "_" : Math.cos(angle) > 0 ? "/" : "\\";
+    for (let k = 0; k <= steps; k++) {
+      const X = x1 + (x2 - x1) * k / steps, Y = y1 + (y2 - y1) * k / steps;
+      for (let o = -half; o <= half; o += .25) {
+        const cx = Math.round((X + o * Math.sin(angle)) / asp), cy = Math.round(Y + o * Math.cos(angle));
+        if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue;
+        const i = cy * cols + cx;
+        if (thick >= branchT[i]) { branchT[i] = thick; branchG[i] = thick > 1.1 * S ? GI[hash(cx, cy) > .7 ? "(" : hash(cx, cy) > .4 ? "|" : "#"] : GI[g]; }
+      }
+    }
+  }
+  const reach = 5.2 * S;
+  let top = rows, left = cols, right = 0;
+  for (const [X, Y] of tips) { top = Math.min(top, Y - reach); left = Math.min(left, (X - reach) / asp); right = Math.max(right, (X + reach) / asp); }
+  tree.top = Math.max(0, Math.floor(top)); tree.left = Math.max(0, Math.floor(left) - 3); tree.right = Math.min(cols - 1, Math.ceil(right) + 3);
+  for (let y = tree.top; y <= tree.base; y++) for (let x = tree.left; x <= tree.right; x++) {
+    let v = 0;
+    for (const [X, Y] of tips) { const d = ((x * asp - X) ** 2 + (y - Y) ** 2) / (reach * reach); if (d < 1) v = Math.max(v, 1 - d); }
+    const i = y * cols + x;
+    leafD[i] = v + (fbm(x * asp * .22 / S, y * .22 / S) - .5) * .9; leafR[i] = hash(x * 1.3, y * 2.1); leafQ[i] = hash(x * 3.7 + 5, y * 1.9 + 2);
+  }
+  flowers = [];
+  for (let k = 0; k < cols * 1.1; k++) {
+    const x = Math.floor(hash(k, 1) * cols), y = Math.floor(H + 1 + Math.pow(hash(k, 2), .7) * (rows - H - 3));
+    if (((x - pond.cx) / pond.rx) ** 2 + ((y - pond.cy) / pond.ry) ** 2 < 1.3) continue;
+    flowers.push({x, y, r: hash(k, 3) * .75, kind: Math.floor(hash(k, 4) * 4)});
+  }
+}
+
+function glyph(x, y, ch, c) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+  const j = (y * cols + x) * 4; FG[j] = c[0]; FG[j + 1] = c[1]; FG[j + 2] = c[2]; FG[j + 3] = GI[ch] || 0;
+}
+function wash(x, y, c, a) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+  const j = (y * cols + x) * 4; BG[j] += (c[0] - BG[j]) * a; BG[j + 1] += (c[1] - BG[j + 1]) * a; BG[j + 2] += (c[2] - BG[j + 2]) * a;
+}
+
+function draw(ms) {
+  const t = ms / 1000, p = ((still ? .14 : P0 + t / YEAR) % 1 + 1) % 1, T = THEMES[darkQ.matches ? "dark" : "light"];
+  /* How much of each season it is, and the slow changes that hang off the time of year. */
+  const w = [.125, .375, .625, .875].map(c => { const d = Math.abs(p - c), v = Math.max(0, 1 - Math.min(d, 1 - d) / .25); return v * v * (3 - 2 * v); });
+  const total = w[0] + w[1] + w[2] + w[3]; for (let i = 0; i < 4; i++) w[i] /= total;
+  const cover = p < .5 ? sm(.02, .2, p) : 1 - sm(.56, .75, p);
+  const blossom = sm(.03, .1, p) * (1 - sm(.15, .27, p)), petals = sm(.11, .16, p) * (1 - sm(.24, .31, p));
+  const turn = sm(.47, .59, p) + sm(.57, .7, p), youth = 1 - sm(.1, .34, p);
+  const bloom = sm(.05, .22, p) * (1 - sm(.5, .63, p)), falling = sm(.54, .6, p) * (1 - sm(.71, .78, p));
+  const litter = sm(.57, .74, p) * (1 - sm(.8, .9, p));
+  const snowed = p > .5 ? sm(.77, .9, p) : 1 - sm(0, .075, p), snowing = sm(.74, .8, p) * (1 - sm(.94, .995, p));
+  const ice = p > .5 ? sm(.8, .88, p) : 1 - sm(0, .05, p), cold = Math.max(w[3], w[2] * .5, snowed);
+  const breeze = Math.sin(t * .31) * .5 + Math.sin(t * .13 + 2) * .5;
+
+  /* One sun crossing per season: it rises on the left as a season starts and sets on the right as it ends. */
+  const lap = (p * 4) % 1, height = Math.sin(lap * Math.PI), low = Math.pow(1 - height, 3);
+  const R = Math.max(2.2, 4.6 * S), sunX = (.14 + .78 * lap) * cols, sunY = H + R - height * H * (.72 + .12 * w[1] - .14 * w[3]);
+  const skyTop = mix(mix4(T.skyTop, w), T.dusk, low * .35), skyLow = mix(mix4(T.skyLow, w), T.dusk, low * .7);
+  const cloud = mix4(T.cloud, w), cloudBg = mix(mix4(T.cloudBg, w), T.dusk, low * .4), overcast = .6 - .09 * w[3] - .03 * w[0] + .04 * w[1];
+  const grass = mix4(T.grass, w), grassLight = mix4(T.grassLight, w), soilFar = mix4(T.soilFar, w), soilNear = mix4(T.soilNear, w);
+  const farFg = mix(mix(T.farFg, T.gold, w[2] * .2), T.snowShade, snowed * .35), farBg = mix(mix(T.farBg, skyLow, .35), T.snowDim, snowed * .3);
+  const nearFg = mix(mix(T.nearFg, T.rust, w[2] * .25), T.snowShade, snowed * .25), nearBg = mix(mix(T.nearBg, T.gold, w[2] * .25), T.snowDim, snowed * .3);
+  const leafGreen = mix(T.leafDark, T.leafFresh, youth * .8), leafGreenLight = mix(T.leafMid, T.leafFresh, .3 + youth * .6);
+  const sunTint = mix(T.sunGlow, T.dusk, low * .6), lit = cold > .55 || low > .55;
+
+  for (let y = 0; y < rows; y++) {
+    const rowSky = mix(skyTop, skyLow, Math.pow(Math.min(1, y / H), 1.4)), depth = (y - H) / (rows - H);
+    const rowSoil = y >= H ? mix(soilFar, soilNear, depth) : null;
+    for (let x = 0; x < cols; x++) {
+      const i = y * cols + x, j = i * 4, X = x * asp;
+      let ch = " ", fg = cloud, bg = rowSky;
+      if (y < H) {
+        const n = fbm(X * .034 / S + t * .018 + p * 2, y * .075 / S + 4);
+        if (n > overcast) {
+          const d = Math.min(1, (n - overcast) / .22);
+          bg = mix(rowSky, cloudBg, d * .85);
+          if (d > bayer(x, y) * .9 + .12) ch = d > .8 ? "=" : d > .55 ? "~" : d > .3 ? "-" : ".";
+        }
+        const dx = X - sunX * asp, dy = y - sunY, d = Math.hypot(dx, dy);
+        if (d < R) { bg = T.sunCore; ch = d < R * .55 ? "@" : "O"; fg = T.amber; }
+        else if (d < R * 3.4) {
+          const glow = Math.pow(1 - (d - R) / (R * 2.4), 2);
+          bg = mix(bg, sunTint, glow * .75);
+          if (Math.sin(Math.atan2(dy, dx) * 10 + t * .35) > .25 && hash(x, y) > (d - R) / (R * 2.2)) { ch = d < R * 1.5 ? "*" : d < R * 2.2 ? "+" : "."; fg = T.amber; }
+        }
+        if (y >= ridgeA[x]) {
+          const drop = y - ridgeA[x], slope = ridgeA[Math.min(cols - 1, x + 2)] - ridgeA[Math.max(0, x - 2)];
+          const shade = .3 + (slope > 0 ? .28 : 0) + Math.min(.3, drop * .02 / S);
+          const cap = S * (1.2 + 9 * snowed) * (.5 + hash(x, 9) * .8) - (slope > 0 ? 1.5 * S : 0);
+          if (drop < cap) { bg = mix(T.snowDim, T.snow, slope > 0 ? .2 : .9); ch = bayer(x, y) < .2 ? "." : " "; fg = T.snowShade; }
+          else { bg = farBg; ch = shade > bayer(x, y) + .25 ? (slope > 0 ? "\\" : "/") : shade > bayer(x, y) ? ":" : "."; fg = farFg; }
+        }
+        if (y >= ridgeB[x]) {
+          const drop = y - ridgeB[x], slope = ridgeB[Math.min(cols - 1, x + 2)] - ridgeB[Math.max(0, x - 2)];
+          const cap = S * 5 * (snowed - .35) * (.5 + hash(x, 19) * .8);
+          if (drop < cap) { bg = mix(T.snowDim, T.snow, slope > 0 ? .3 : .9); ch = bayer(x, y) < .15 ? "." : " "; fg = T.snowShade; }
+          else { bg = nearBg; const b = bayer(x, y) + (slope > 0 ? .25 : 0); ch = b < .3 ? "=" : b < .6 ? "+" : b < .9 ? "-" : ":"; fg = nearFg; }
+        }
+        if (y >= pines[x]) {
+          const tip = y - pines[x] < 1, dusted = snowed > .25 + hash(x, y) * .5;
+          bg = T.pineBg; ch = tip ? "^" : hash(x, y) > .5 ? "#" : "|"; fg = T.pineFg;
+          if (dusted && y - pines[x] < 2.2 * S) { fg = T.snow; bg = mix(T.pineBg, T.snowDim, .45); ch = tip ? "^" : "*"; }
+        }
+      } else {
+        bg = rowSoil; fg = grass;
+        const cover = snowed * 1.3 > noise(X * .12 / S, y * .25 / S) * .8 + .12 + (1 - depth) * .08;
+        const px = (x - pond.cx) / pond.rx, py = (y - pond.cy) / pond.ry, e = px * px + py * py;
+        if (e < 1) {
+          const wv = Math.sin(X * .8 / S + t * 1.5 + y * 1.1) + Math.sin(X * .37 / S - t * .9 + y * 1.9);
+          bg = mix(mix(T.waterBg, rowSky, .25), skyLow, .25 * (1 - depth)); fg = T.water;
+          ch = wv > 1.1 ? "~" : wv > .3 ? "=" : wv > -.7 ? "-" : " ";
+          const spread = (1.5 + (y - (pond.cy - pond.ry)) * .9) / asp;
+          if (height > .05 && Math.abs(x - sunX) < spread) { bg = mix(bg, T.sunCore, .55 * (.6 + .4 * Math.sin(wv * 2 + t))); fg = T.amber; ch = wv > 0 ? "=" : "~"; }
+          if (ice * 1.25 > noise(X * .1 / S, y * .3 / S) + .1) {
+            const h = hash(x, y); bg = mix(T.ice, T.snow, snowed * .5 * noise(X * .2, y * .5)); fg = T.snowShade; ch = h < .05 ? "/" : h < .16 ? "-" : h < .2 ? "_" : " ";
+          } else if (w[1] > .4 && hash(x * 1.9, y * 3.3) > .975) { ch = "0"; fg = T.leafDark; }
+          else if (litter > .3 && hash(x * 2.3, y * 1.3) > .975) { ch = "&"; fg = T.rust; }
+        } else if (e < 1.22) { bg = mix(rowSoil, T.bark, .16); ch = hash(x, y) > .6 ? "." : " "; fg = T.bark; if (cover) bg = T.snowDim; }
+        else if (cover) {
+          const drift = noise(X * .25 / S, y * .6 / S);
+          bg = mix(T.snowDim, T.snow, drift); fg = T.snowShade; ch = hash(x, y) < .05 ? "." : drift < .28 && bayer(x, y) < .3 ? "-" : " ";
+        } else {
+          const h = hash(x, y), thick = .22 + .5 * depth;
+          if (h < thick) {
+            const sway = Math.sin(t * 1.4 + X * .55 + y * .7 + breeze * 2);
+            ch = hash(x * 7, y) > .5 - depth * .3 ? (sway > .45 ? "/" : sway < -.45 ? "\\" : "|") : hash(x, y * 5) > .5 ? "," : "'";
+            fg = hash(x * 5, y * 3) > .55 ? grassLight : grass;
+          }
+          const near = Math.min(1, Math.abs(X - tree.x * asp) / (34 * S));
+          if (litter * 1.15 > hash(x * 2.7, y * 1.1) * .6 + near * .75) { ch = "&%*o"[Math.floor(hash(x, y * 9) * 4)]; fg = hash(x * 9, y) > .5 ? T.rust : T.gold; bg = mix(bg, T.gold, .18); }
+        }
+        if (y >= rows - blades[x] * (1 - snowed * .45)) {
+          const sway = Math.sin(t * 1.3 + X * .5 + y * .5 + breeze * 2);
+          ch = sway > .4 ? "/" : sway < -.4 ? "\\" : "|"; fg = snowed > .5 && hash(x, y) > .5 ? T.snowShade : hash(x * 3, y) > .6 ? grassLight : grass;
+        }
+      }
+      FG[j] = fg[0]; FG[j + 1] = fg[1]; FG[j + 2] = fg[2]; FG[j + 3] = GI[ch];
+      BG[j] = bg[0]; BG[j + 1] = bg[1]; BG[j + 2] = bg[2]; BG[j + 3] = 255;
+    }
+  }
+
+  /* Flowers come up through spring and go over in autumn. */
+  const petalColours = [T.blossom, T.gold, T.snow, T.blossomLight];
+  for (const f of flowers) {
+    if (bloom <= f.r || snowed > .5) continue;
+    const stage = Math.min(1, (bloom - f.r) / .22), c = petalColours[f.kind];
+    const nod = stage > .6 && S > .6 ? Math.round(Math.sin(t * 1.2 + f.x) * .6) : 0;
+    if (stage > .55 && S > .6) glyph(f.x, f.y, "|", grass);
+    glyph(f.x + nod, f.y - (stage > .55 && S > .6 ? 1 : 0), stage < .3 ? "." : stage < .6 ? "o" : "*@oO"[f.kind], c);
+    if (stage > .6) wash(f.x + nod, f.y - (S > .6 ? 1 : 0), c, .35);
+  }
+
+  /* The house: warm windows when it is cold or late, snow on the roof in winter, smoke when the fire is lit. */
+  house.sprite.forEach((line, r) => {
+    const first = line.search(/\S/), last = line.trimEnd().length - 1, roofRows = house.big ? 5 : 3;
+    for (let k = first; k <= last; k++) {
+      const x = house.x + k, y = house.y + r, g = line[k];
+      const pane = house.big ? r === 6 && ((k >= 4 && k <= 8) || (k >= 12 && k <= 16)) : g === "#";
+      const door = house.big && r >= 8 && k === 10, stack = house.big ? r < 2 && k >= 8 && k <= 11 : g === "n";
+      const roof = r < roofRows && !stack;
+      const white = roof && snowed * 1.2 > .3 + hash(k, r) * .5;
+      wash(x, y, pane ? (lit ? T.glassLit : T.glass) : door ? T.door : white ? T.snow : roof ? T.roof : T.wall, 1);
+      glyph(x, y, pane && !house.big ? "+" : g, pane && lit ? T.amber : white ? T.snowShade : T.ink);
+    }
+  });
+  if (cold > .25) for (let k = 0; k < 16; k++) {
+    const age = (t * .22 + k / 16) % 1, sx = house.x + (house.big ? 9.5 : 7) + age * age * 9 * S * (1 + breeze * .6) + Math.sin(age * 7 + k) * 1.2;
+    const sy = house.y - 1 - age * 13 * S;
+    wash(sx, sy, cloudBg, (1 - age) * .8 * Math.min(1, cold * 1.5)); wash(sx + 1, sy, cloudBg, (1 - age) * .5 * Math.min(1, cold * 1.5));
+    glyph(sx, sy, age < .3 ? "o" : age < .65 ? "O" : ".", cloud);
+  }
+
+  /* The tree: bare branches, then leaves that bud, deepen, turn gold and rust, and thin out. */
+  for (let y = tree.top; y <= tree.base; y++) {
+    const lift = Math.min(1, (tree.base - y) / (26 * S)), shift = Math.round((Math.sin(t * .7 + y * .09) * .9 + breeze * 1.4) * lift * Math.max(.6, S));
+    for (let x = tree.left; x <= tree.right; x++) {
+      const i = y * cols + x;
+      if (branchG[i]) {
+        const thin = branchT[i] < S, dusted = thin && snowed > .55 + hash(x, y) * 1.1 && branchG[i] !== GI["|"];
+        if (!thin) wash(x, y, T.bark, .3);
+        const j = i * 4, c = dusted ? T.snow : T.bark; FG[j] = c[0]; FG[j + 1] = c[1]; FG[j + 2] = c[2]; FG[j + 3] = dusted ? GI["="] : branchG[i];
+        if (dusted) wash(x, y, T.snowDim, .6);
+      }
+      const sx = x - shift; if (sx < tree.left || sx > tree.right) continue;
+      const s = y * cols + sx, d = leafD[s];
+      if (d < .2) continue;
+      const r = leafR[s], q = leafQ[s];
+      if (r * .62 + (1 - Math.min(1, d)) * .38 >= cover * 1.02) continue;
+      const flick = hash(sx, y + Math.floor(t * 1.3 + r * 5));
+      let ch = LEAVES[Math.floor(Math.min(.999, Math.max(0, d * .8 + (flick - .5) * .35)) * LEAVES.length)];
+      const hue = Math.min(2, Math.max(0, turn * 1.25 + (q - .5) * .7 * Math.min(1, turn * 3)));
+      const green = q > .55 || d < .45 ? leafGreenLight : leafGreen;
+      let c = hue < 1 ? mix(green, T.gold, hue) : mix(T.gold, T.rust, hue - 1);
+      if (q < blossom * .55) { c = r > .5 ? T.blossom : T.blossomLight; ch = "*o@"[Math.floor(r * 3)]; wash(x, y, T.blossomLight, .45); }
+      else wash(x, y, c, .26);
+      glyph(x, y, ch, c);
+    }
+  }
+
+  /* Things in the air: petals, birds and butterflies, falling leaves, snow. Each follows a fixed path in time. */
+  const drift = (count, amount, colours, marks, slow) => {
+    for (let k = 0; k < count; k++) {
+      if (k / count >= amount) break;
+      const tip = tips[Math.floor(hash(k, 21) * tips.length)], life = slow * (.7 + hash(k, 22) * .6), age = ((t + hash(k, 23) * life) % life) / life;
+      const land = tree.base + hash(k, 24) * (rows - tree.base - 2), y = tip[1] + (land - tip[1]) * age * (.4 + .6 * age);
+      const x = tip[0] / asp + (hash(k, 25) - .5) * 8 * S + Math.sin(age * 9 + k) * 3.5 * S + age * (14 * breeze - 8) * S;
+      const c = colours[k % colours.length];
+      glyph(x, y, marks[(k + Math.floor(age * 12)) % marks.length], c); wash(x, y, c, .3);
+    }
+  };
+  drift(60, petals, [T.blossom, T.blossomLight], "*o.'", 9);
+  drift(110, falling, [T.rust, T.gold, T.amber], "&%*,", 7);
+  const warm = Math.max(0, w[0] + w[1] - snowed);
+  if (warm > .4) {
+    for (let k = 0; k < 5; k++) {
+      const bx = ((t * (3 + k * .8) * S + k * 37) % (cols + 20)) - 10, by = (.12 + .09 * k) * H + Math.sin(t * .8 + k * 2) * 2.5 * S, up = Math.floor(t * 5 + k) % 2;
+      glyph(bx, by, up ? "v" : "-", T.ink); glyph(bx + 1, by, up ? "v" : "-", T.ink); if (S > .7) glyph(bx - 1, by, up ? "\\" : "-", T.ink);
+    }
+    if (bloom > .5) for (let k = 0; k < 6; k++) {
+      const bx = cols * (.25 + .12 * k) + Math.sin(t * .5 + k * 1.9) * 9 * S, by = H + (rows - H) * (.35 + .1 * (k % 3)) + Math.cos(t * .8 + k) * 3 * S;
+      glyph(bx, by, Math.floor(t * 6 + k) % 2 ? "x" : "X", k % 2 ? T.gold : T.blossom);
+    }
+  }
+  for (let k = 0; k < 420; k++) {
+    if (k / 420 >= snowing) break;
+    const layer = k % 3, fall = (2.5 + layer * 2.2 + hash(k, 31)) * Math.max(.6, S);
+    const y = (hash(k, 32) * rows + t * fall) % rows, x = (((hash(k, 33) * cols + Math.sin(t * .7 + k) * (2 + layer) + t * (2 + layer * 1.5) * breeze) % cols) + cols) % cols;
+    if (layer === 0) glyph(x, y, ".", T.snow);
+    else { wash(x, y, T.snow, layer === 2 ? 1 : .75); glyph(x, y, layer === 2 ? "*" : " ", T.snowShade); if (layer === 2 && S > .7) wash(x + 1, y, T.snow, .55); }
+  }
+
+  if (gl) {
+    gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, FG);
+    gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, BG);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  } else {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const j = (y * cols + x) * 4;
+      flat.fillStyle = "rgb(" + BG[j] + "," + BG[j + 1] + "," + BG[j + 2] + ")"; flat.fillRect(x * aw, y * ah, aw, ah);
+      if (FG[j + 3]) { flat.fillStyle = "rgb(" + FG[j] + "," + FG[j + 1] + "," + FG[j + 2] + ")"; flat.fillText(GLYPHS[FG[j + 3]], x * aw, y * ah); }
+    }
+  }
+
+  const month = Math.floor(p * 12), label = String(1 + Math.floor((p * 12 % 1) * 28)).padStart(2, "0") + " " + MONTHS[month];
+  if (dateEl.textContent !== label) dateEl.textContent = label;
+  let text = MOMENTS[0][1];
+  for (const [from, words] of MOMENTS) if (p >= from) text = words;
+  if (momentEl.textContent !== text) momentEl.textContent = text;
+}
+
+let seen = true, lastFrame = 0, cost = 0, frames = 0;
+function loop(ms) {
+  if (seen && !document.hidden && ms - lastFrame > 33) {
+    lastFrame = ms; const began = performance.now(); draw(ms);
+    cost += (performance.now() - began - cost) * .1; cv.dataset.ms = cost.toFixed(1);
+    /* A slow machine gets larger characters rather than a stuttering picture. */
+    if (++frames > 45 && cost > 24 && coarser < 3) { coarser++; frames = 0; cost = 0; size(); }
+  }
+  requestAnimationFrame(loop);
+}
+size(); draw(0);
+new ResizeObserver(() => { size(); draw(performance.now()); }).observe(cv);
+darkQ.addEventListener("change", () => draw(performance.now()));
+if (!still) {
+  new IntersectionObserver(entries => { seen = entries[0].isIntersecting; }).observe(cv);
+  requestAnimationFrame(loop);
+}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f4ef;
+  color: #202924;
+  font:
+    16px/1.5 "DM Sans",
+    system-ui,
+    sans-serif;
+}
+header,
+main {
+  max-width: 900px;
+  margin: auto;
+  padding: 24px;
+}
+header,
+nav,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid #a6afa6;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+h1 {
+  letter-spacing: -0.05em;
+}
+section {
+  margin: 24px 0 36px;
+}
+form,
+article,
+.entry {
+  padding: 18px;
+  border: 1px solid #cdd3cc;
+  border-radius: 8px;
+  background: #fff;
+  margin: 12px 0;
+}
+label {
+  display: block;
+  margin: 8px 0;
+}
+input:not([type="checkbox"]),
+textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #879387;
+  border-radius: 4px;
+  font: inherit;
+  padding: 8px;
+}
+button {
+  font: inherit;
+  color: white;
+  background: #28553e;
+  border: 0;
+  border-radius: 5px;
+  padding: 8px 14px;
+  margin: 5px;
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #be6b1f;
+}
+button:disabled {
+  opacity: 0.6;
+}
+a {
+  color: #28553e;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.meta {
+  font-size: 0.86em;
+  color: #4e5e54;
+}
+#status {
+  position: sticky;
+  bottom: 8px;
+  background: #203d2e;
+  color: white;
+  border-radius: 4px;
+  padding: 8px;
+}
+#status:empty {
+  display: none;
+}
+#notice {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: min(380px, 92vw);
+  background: #fff;
+  border: 1px solid #8caa96;
+  box-shadow: 0 8px 36px #182f2424;
+  border-radius: 10px;
+  padding: 16px;
+}
+#workspace {
+  color: #536254;
+  font-size: 0.9rem;
+}
+select {
+  font: inherit;
+  padding: 6px;
+  border: 1px solid #879387;
+  border-radius: 4px;
+}
+h3 {
+  margin-top: 0;
+}
+@media (min-width: 800px) {
+  #sources {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  #sources h2,
+  #inventory {
+    grid-column: 1/-1;
+  }
+  #sources form {
+    margin: 0;
+  }
+}

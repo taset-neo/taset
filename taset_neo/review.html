@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Taset Neo · Workspace</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Taset Neo</h1>
+        <span id="workspace"></span>
+      </div>
+      <nav>
+        <a href="#memory">Memory</a><a href="#review">Review</a
+        ><a href="#sources">Sources</a>
+      </nav>
+    </header>
+    <main>
+      <section id="memory">
+        <h2>Find context</h2>
+        <form id="search">
+          <label
+            >Search workspace memory<input
+              required
+              name="query"
+              type="search"
+              maxlength="500" /></label
+          ><button>Search</button
+          ><label
+            >Brief destination<select id="destination">
+              <option value="local">Local workspace exports</option>
+            </select></label
+          ><button type="button" id="preview">Prepare cited brief</button>
+        </form>
+        <div id="results"></div>
+      </section>
+      <section id="review">
+        <h2>Review</h2>
+        <div id="suggestions"></div>
+        <div id="runs"></div>
+        <article id="detail" hidden></article>
+      </section>
+      <section id="sources">
+        <h2>Sources</h2>
+        <form id="upload">
+          <h3>Import a file</h3>
+          <label
+            >Document, image, recording or agent session<input
+              required
+              type="file"
+              name="file" /></label
+          ><label
+            ><input type="checkbox" name="agent" />Share this file’s excerpts
+            with agents</label
+          ><button>Import selected file</button>
+        </form>
+        <form id="note">
+          <h3>Add a note</h3>
+          <label>Source title<input required name="name" /></label
+          ><label>Text<textarea required name="text" rows="4"></textarea></label
+          ><label
+            ><input type="checkbox" name="agent" />Allow agents to retrieve this
+            source</label
+          ><button>Save source</button>
+        </form>
+        <div id="inventory"></div>
+      </section>
+      <section>
+        <h2>Workspace controls</h2>
+        <div id="controls"></div>
+        <div id="notice" hidden aria-live="polite"></div>
+      </section>
+      <p aria-live="polite" role="status" id="status"></p>
+    </main>
+  </body>
+</html>

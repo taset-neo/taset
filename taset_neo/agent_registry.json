@@ -1,0 +1,424 @@
+{
+ "agents": [
+  {
+   "description": "ACP wrapper for Amp - the frontier coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/tao12345666333/amp-acp/releases/download/v0.13.0/amp-acp-darwin-aarch64.tar.gz",
+      "cmd": "./amp-acp",
+      "sha256": "ca3315e3e54ea85c7e5db09d19a1908cd2ea149c8e83a728cefb814c7a490edf"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/tao12345666333/amp-acp/releases/download/v0.13.0/amp-acp-darwin-x86_64.tar.gz",
+      "cmd": "./amp-acp",
+      "sha256": "75aeeb10a346276151fb38812a8aafd95d108765e794da0e1ff30b0aebfc6752"
+     }
+    }
+   },
+   "id": "amp-acp",
+   "license": "Apache-2.0",
+   "name": "Amp",
+   "repository": "https://github.com/tao12345666333/amp-acp",
+   "version": "0.13.0"
+  },
+  {
+   "description": "Google\u2019s AI coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-arm64.zip",
+      "cmd": "./agy_acp_server.par",
+      "sha256": "123a16d5c40a8ac99e20f01a62b68dd860fd96b1c528dfb8eaa37ca8733d4845"
+     },
+     "darwin-x86_64": {
+      "archive": "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-x86_64.zip",
+      "cmd": "./agy_acp_server.par",
+      "sha256": "92addb5580577b5356d35484d72d1a113d9c5312ad766bcb304983aa8e3fbb06"
+     }
+    }
+   },
+   "id": "antigravity-acp",
+   "license": "proprietary",
+   "name": "Google Antigravity",
+   "version": "1.5.2",
+   "website": "https://antigravity.google/docs/ide/extensions"
+  },
+  {
+   "description": "Augment Code's powerful software agent, backed by industry-leading context engine",
+   "distribution": {
+    "npx": {
+     "args": [
+      "--acp"
+     ],
+     "env": {
+      "AUGMENT_DISABLE_AUTO_UPDATE": "1"
+     },
+     "package": "@augmentcode/auggie@0.37.0"
+    }
+   },
+   "id": "auggie",
+   "license": "proprietary",
+   "name": "Auggie CLI",
+   "repository": "https://github.com/augmentcode/auggie",
+   "version": "0.37.0",
+   "website": "https://www.augmentcode.com/"
+  },
+  {
+   "description": "ACP wrapper for Anthropic's Claude",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.113.0/claude-agent-acp-darwin-arm64.zip",
+      "cmd": "./claude-agent-acp",
+      "sha256": "68064a101b35cb4b671861270909435c083fdcd35701043394d6e376b192b482"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.113.0/claude-agent-acp-darwin-x64.zip",
+      "cmd": "./claude-agent-acp",
+      "sha256": "3ecfe12daa3171bc9a2dbdb07b616ac053e360aa548f69c61f051b8450d9078b"
+     }
+    },
+    "npx": {
+     "package": "@agentclientprotocol/claude-agent-acp@0.113.0"
+    }
+   },
+   "id": "claude-acp",
+   "license": "proprietary",
+   "name": "Claude Agent",
+   "repository": "https://github.com/agentclientprotocol/claude-agent-acp",
+   "version": "0.113.0"
+  },
+  {
+   "description": "Autonomous coding agent CLI - capable of creating/editing files, running commands, using the browser, and more",
+   "distribution": {
+    "npx": {
+     "args": [
+      "--acp"
+     ],
+     "package": "cline@3.0.76"
+    }
+   },
+   "id": "cline",
+   "license": "Apache-2.0",
+   "name": "Cline",
+   "repository": "https://github.com/cline/cline",
+   "version": "3.0.76",
+   "website": "https://cline.bot/cli"
+  },
+  {
+   "description": "ACP adapter for OpenAI's coding assistant",
+   "distribution": {
+    "npx": {
+     "package": "@agentclientprotocol/codex-acp@2.12.1"
+    }
+   },
+   "id": "codex-acp",
+   "license": "Apache-2.0",
+   "name": "Codex",
+   "repository": "https://github.com/agentclientprotocol/codex-acp",
+   "version": "2.12.1"
+  },
+  {
+   "description": "Cursor's coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://downloads.cursor.com/lab/2026.11.22-e9042b2/darwin/arm64/agent-cli-package.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./dist-package/cursor-agent"
+     },
+     "darwin-x86_64": {
+      "archive": "https://downloads.cursor.com/lab/2026.11.22-e9042b2/darwin/x64/agent-cli-package.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./dist-package/cursor-agent"
+     }
+    }
+   },
+   "id": "cursor",
+   "license": "proprietary",
+   "name": "Cursor",
+   "version": "2026.11.22",
+   "website": "https://cursor.com/docs/cli/acp"
+  },
+  {
+   "description": "Devin CLI coding agent by Cognition",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://static.devin.ai/cli/3000.15.14/devin-3000.15.14-aarch64-apple-darwin.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./bin/devin"
+     },
+     "darwin-x86_64": {
+      "archive": "https://static.devin.ai/cli/3000.15.14/devin-3000.15.14-x86_64-apple-darwin.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./bin/devin"
+     }
+    }
+   },
+   "id": "devin",
+   "license": "proprietary",
+   "name": "Devin",
+   "repository": "https://github.com/CognitionAI/devin-cli",
+   "version": "3000.15.14",
+   "website": "https://docs.devin.ai/cli"
+  },
+  {
+   "description": "Factory Droid - AI coding agent powered by Factory AI",
+   "distribution": {
+    "npx": {
+     "args": [
+      "exec",
+      "--output-format",
+      "acp-daemon"
+     ],
+     "env": {
+      "DROID_DISABLE_AUTO_UPDATE": "true",
+      "FACTORY_DROID_AUTO_UPDATE_ENABLED": "false"
+     },
+     "package": "droid@1.21.1"
+    }
+   },
+   "id": "factory-droid",
+   "license": "proprietary",
+   "name": "Factory Droid",
+   "version": "1.21.1",
+   "website": "https://factory.ai/product/cli"
+  },
+  {
+   "description": "Google's official CLI for Gemini",
+   "distribution": {
+    "npx": {
+     "args": [
+      "--acp"
+     ],
+     "package": "@google/gemini-cli@0.71.1"
+    }
+   },
+   "id": "gemini",
+   "license": "Apache-2.0",
+   "name": "Gemini CLI",
+   "repository": "https://github.com/google-gemini/gemini-cli",
+   "version": "0.71.1",
+   "website": "https://geminicli.com"
+  },
+  {
+   "description": "GitHub's AI pair programmer",
+   "distribution": {
+    "npx": {
+     "args": [
+      "--acp"
+     ],
+     "package": "@github/copilot@1.0.117"
+    }
+   },
+   "id": "github-copilot-cli",
+   "license": "proprietary",
+   "name": "GitHub Copilot",
+   "repository": "https://github.com/github/copilot-cli",
+   "version": "1.0.117",
+   "website": "https://github.com/features/copilot/cli/"
+  },
+  {
+   "description": "A local, extensible, open source AI agent that automates engineering tasks",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/block/goose/releases/download/v1.61.1/goose-aarch64-apple-darwin.tar.bz2",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./goose",
+      "sha256": "1da551c55be746369e4af58bc6eb5e9dd67fb5ce682cb8683246e0c7dda1d0dc"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/block/goose/releases/download/v1.61.1/goose-x86_64-apple-darwin.tar.bz2",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./goose",
+      "sha256": "3887fe49b549d517cd3518ab55ae2a5257ba11a3d4664fa1c3adf49197b2f585"
+     }
+    }
+   },
+   "id": "goose",
+   "license": "Apache-2.0",
+   "name": "goose",
+   "repository": "https://github.com/block/goose",
+   "version": "1.61.1",
+   "website": "https://block.github.io/goose/"
+  },
+  {
+   "description": "AI Coding Agent by JetBrains",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/JetBrains/junie-acp-release/releases/download/4171.7/junie-release-4171.7-macos-aarch64.zip",
+      "args": [
+       "--acp=true"
+      ],
+      "cmd": "./Applications/junie.app/Contents/MacOS/junie"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/JetBrains/junie-acp-release/releases/download/4171.7/junie-release-4171.7-macos-amd64.zip",
+      "args": [
+       "--acp=true"
+      ],
+      "cmd": "./Applications/junie.app/Contents/MacOS/junie"
+     }
+    }
+   },
+   "id": "junie",
+   "license": "proprietary",
+   "name": "Junie",
+   "repository": "https://github.com/JetBrains/junie-acp-release",
+   "version": "4171.7.0",
+   "website": "https://junie.jetbrains.com"
+  },
+  {
+   "description": "The open source coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/Kilo-Org/kilocode/releases/download/v7.8.32/kilo-darwin-arm64.zip",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./kilo",
+      "sha256": "aab60d9e3b9e0e6a67c55e0bc4d044eb4eb14a905991c59f76b64a0a11d44029"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/Kilo-Org/kilocode/releases/download/v7.8.32/kilo-darwin-x64.zip",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./kilo",
+      "sha256": "0bdd23fd01bf6063d58533d5b2605bfaf039bfb2b65afdfbf5bb9cfdb7737ef0"
+     }
+    },
+    "npx": {
+     "args": [
+      "acp"
+     ],
+     "package": "@kilocode/cli@7.8.32"
+    }
+   },
+   "id": "kilo",
+   "license": "MIT",
+   "name": "Kilo",
+   "repository": "https://github.com/Kilo-Org/kilocode",
+   "version": "7.8.32",
+   "website": "https://kilo.ai/"
+  },
+  {
+   "description": "The Kiro coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://prod.download.cli.kiro.dev/stable/3.6.2/kirocli-universal-darwin.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./kirocli/bin/kiro-cli",
+      "sha256": "d752571286636c5f69a6115d39c92e3ffb83ce91a6f6061ef19e12f280b50c21"
+     },
+     "darwin-x86_64": {
+      "archive": "https://prod.download.cli.kiro.dev/stable/3.6.2/kirocli-universal-darwin.tar.gz",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./kirocli/bin/kiro-cli",
+      "sha256": "d752571286636c5f69a6115d39c92e3ffb83ce91a6f6061ef19e12f280b50c21"
+     }
+    }
+   },
+   "id": "kiro",
+   "license": "proprietary",
+   "name": "Kiro CLI",
+   "repository": "https://github.com/kirodotdev/Kiro",
+   "version": "3.6.2",
+   "website": "https://kiro.dev/docs/cli/acp/"
+  },
+  {
+   "description": "Mistral's open-source coding assistant",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/mistralai/mistral-vibe/releases/download/v3.1.4/vibe-acp-darwin-aarch64-3.1.4.tar.gz",
+      "cmd": "./vibe-acp",
+      "sha256": "4492735d66b615cb321e19e762199df957744ff9f8e7cccaf39fbebd55cad8a0"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/mistralai/mistral-vibe/releases/download/v3.1.4/vibe-acp-darwin-x86_64-3.1.4.tar.gz",
+      "cmd": "./vibe-acp",
+      "sha256": "a5e2fac0ec4ea09c7c8fd218ae2acbb9b830ecd071668fe7f4293e793a104940"
+     }
+    }
+   },
+   "id": "mistral-vibe",
+   "license": "Apache-2.0",
+   "name": "Mistral Vibe",
+   "repository": "https://github.com/mistralai/mistral-vibe",
+   "version": "3.1.4",
+   "website": "https://mistral.ai/products/vibe"
+  },
+  {
+   "description": "The open source coding agent",
+   "distribution": {
+    "binary": {
+     "darwin-aarch64": {
+      "archive": "https://github.com/anomalyco/opencode/releases/download/v2.4.2/opencode-darwin-arm64.zip",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./opencode",
+      "sha256": "d5a8c9fb4b121ebd531d9369d7ba6ce8af91c9d4d51d6685dbb4e0c7224fa5f3"
+     },
+     "darwin-x86_64": {
+      "archive": "https://github.com/anomalyco/opencode/releases/download/v2.4.2/opencode-darwin-x64.zip",
+      "args": [
+       "acp"
+      ],
+      "cmd": "./opencode",
+      "sha256": "ea4204a75602ce4f1d2121c781a15fa3af6d1c4285cf8b6ae81f61a76deca2a2"
+     }
+    }
+   },
+   "id": "opencode",
+   "license": "MIT",
+   "name": "OpenCode",
+   "repository": "https://github.com/anomalyco/opencode",
+   "version": "2.4.2",
+   "website": "https://opencode.ai"
+  },
+  {
+   "description": "Alibaba's Qwen coding assistant",
+   "distribution": {
+    "npx": {
+     "args": [
+      "--acp",
+      "--experimental-skills"
+     ],
+     "package": "@qwen-code/qwen-code@0.28.7"
+    }
+   },
+   "id": "qwen-code",
+   "license": "Apache-2.0",
+   "name": "Qwen Code",
+   "repository": "https://github.com/QwenLM/qwen-code",
+   "version": "0.28.7",
+   "website": "https://qwenlm.github.io/qwen-code-docs/en/users/overview"
+  }
+ ],
+ "fetched": "2026-11-27",
+ "source": "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
+}

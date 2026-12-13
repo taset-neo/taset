@@ -1,0 +1,26 @@
+services:
+  memory:
+    build:
+      context: ..
+    command: ["serve-mcp", "--listen", "0.0.0.0", "--issuer", "${TASET_ISSUER:?HTTPS issuer required}", "--resource", "${TASET_RESOURCE:?public HTTPS /mcp URL required}", "--subject", "${TASET_SUBJECT:?authorized subject required}", "--public-key", "/run/secrets/issuer.pem"]
+    ports:
+      - "127.0.0.1:8801:8801"
+    volumes:
+      - memory:/var/lib/taset
+    secrets:
+      - source: issuer_public_key
+        target: issuer.pem
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+volumes:
+  memory:
+secrets:
+  issuer_public_key:
+    file: ${TASET_ISSUER_PUBLIC_KEY:?issuer public PEM path required}
