@@ -138,7 +138,7 @@ class Film:
     def __init__(self, vertical=False):
         self.vertical = vertical
         self.W, self.H = (1080, 1920) if vertical else (1920, 1080)
-        self.u = (self.W if not vertical else 1450) / 1920  # type unit
+        self.u = 1.0  # type unit: pixels at 1920 wide; the phone cut uses the same sizes and breaks lines instead
         self.gw, self.gh = self.W // CELL, self.H // CELL
         gy, gx = np.mgrid[0:self.gh, 0:self.gw].astype(np.float32)
         self.gx, self.gy = gx / self.gw, gy / self.gh
@@ -230,8 +230,12 @@ class Film:
     def type(self, d, xy, s, size, path=SANS, fill=INK, alpha=1.0, anchor="mm"):
         if alpha <= 0.01 or not s:
             return
-        d.text((xy[0] * self.W, xy[1] * self.H), s, font=font(path, size * self.u),
-               fill=fill + (int(255 * clamp(alpha)),), anchor=anchor)
+        rows = s.split("\n")
+        lh = size * self.u * 1.18
+        y0 = xy[1] * self.H - lh * (len(rows) - 1) / 2
+        for k, row in enumerate(rows):
+            d.text((xy[0] * self.W, y0 + k * lh), row, font=font(path, size * self.u),
+                   fill=fill + (int(255 * clamp(alpha)),), anchor=anchor)
 
     def pill(self, d, cx, cy, label, alpha, color=MINT, size=30):
         if alpha <= 0.01:
@@ -252,7 +256,7 @@ class Film:
         u = self.u
         W, H = int(1100 * u), int(600 * u)
         if kind == "terminal":
-            W, H = int(1560 * u), int(560 * u)
+            W, H = (int(1560 * u), int(560 * u)) if not self.vertical else (1000, 860)
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
         r = int(22 * u)
@@ -422,11 +426,30 @@ class Film:
     def s_hook(self, t, fld, d, ov):
         fld += self.field(0.05 + 0.05 * self.flow(t), DIM, scroll=t * 8)
         tilt = -0.25 * (1 - expo_out(t / 1.2))
-        self.place(ov, self.hook_card(t), 0.5, self.v(0.57, 0.52), tilt=tilt, scale=self.v(1.0, 0.68))
-        self.type(d, (0.5, self.v(0.16, 0.24)), "Every morning, your AI starts from zero.", self.v(64, 58), SERIF)
+        self.place(ov, self.hook_card(t), 0.5, self.v(0.57, 0.53), tilt=tilt, scale=self.v(1.0, 0.94))
+        self.type(d, (0.5, self.v(0.16, 0.19)), self.v("Every morning, your AI starts from zero.",
+                                                     "Every morning,\nyour AI starts\nfrom zero."), self.v(64, 88), SERIF)
         return {"zoom": 1.0 + 0.02 * t, "push": 1.0 + 0.012 * t}
 
+    def terminal(self, t, rows, size, top, step):
+        """A terminal card with typed rows. rows: (segments, start, cps); start None = right after the row above."""
+        img = self.card("terminal").copy()
+        dd = ImageDraw.Draw(img)
+        prev_end = 0.0
+        for k, (segs, start, cps) in enumerate(rows):
+            start = prev_end if start is None else start
+            n = sum(len(x) for x, _ in segs)
+            prev_end = start + n / cps
+            self.typed(dd, 48 * self.u, top + k * step, segs, t, start, cps, size)
+        return img
+
     def hook_card(self, t):
+        if self.vertical:
+            return self.terminal(t, [
+                ([("you › what did we decide", INK)], -99, 1), ([("      about Globex export?", INK)], -99, 1),
+                ([("claude › I don't have", RED)], 0.2, 64), ([("         any context", RED)], None, 64),
+                ([("         on that. Could", RED)], None, 64), ([("         you paste it again?", RED)], None, 64)],
+                44, 150, 92)
         u = self.u
         base = self.card("terminal").copy()
         d = ImageDraw.Draw(base)
@@ -452,13 +475,14 @@ class Film:
         for j in range(max(0, i - 2), i):
             k = i - j
             kind, x, tl = self.MONTAGE[j]
-            self.place(ov, self.card(kind), 0.5 + x * wide * 1.6, self.v(0.53, 0.5) - 0.05 * k, alpha=0.5 / k,
-                       tilt=tl * 1.3, scale=self.v(0.8, 0.6) - 0.05 * k, shadow=False)
+            self.place(ov, self.card(kind), 0.5 + x * wide * 1.6, self.v(0.53, 0.5) - self.v(0.05, 0.035) * k,
+                       alpha=0.5 / k, tilt=tl * 1.3, scale=self.v(0.8, 0.84) - 0.05 * k, shadow=False)
         kind, x, tl = self.MONTAGE[i]
         p = back_out(lt / 0.3)
         self.place(ov, self.card(kind), 0.5 + x * wide * 0.5 * (1 - p) + x * 0.15 * wide,
-                   self.v(0.56, 0.52) + 0.05 * (1 - p), tilt=tl * (1 - 0.6 * p), scale=self.v(0.9, 0.7) + 0.1 * p)
-        self.type(d, (0.5, self.v(0.1, 0.2)), "Your day is full of answers.", 64, SERIF)
+                   self.v(0.56, 0.54) + 0.05 * (1 - p), tilt=tl * (1 - 0.6 * p), scale=self.v(0.9, 0.86) + 0.1 * p)
+        self.type(d, (0.5, self.v(0.1, 0.2)), self.v("Your day is full of answers.", "Your day is\nfull of answers."),
+                  self.v(64, 88), SERIF)
         return {"zoom": 1.02, "flash": 0.22 * max(0.0, 1 - lt / 0.1), "push": 1.0 + 0.01 * t}
 
     def s_keep(self, t, fld, d, ov):
@@ -466,8 +490,9 @@ class Film:
         p = ease(t / 0.45)
         if p < 1:
             self.place(ov, self.card("cal"), 0.5, self.v(0.56, 0.52), alpha=1 - p, tilt=-0.15 * (1 - p),
-                       scale=self.v(1.0, 0.8) + 0.12 * p, shadow=False)
-        self.type(d, (0.5, self.v(0.1, 0.2)), "Your day is full of answers.", 64, SERIF, alpha=1 - ease(t / 0.35))
+                       scale=self.v(1.0, 0.96) + 0.12 * p, shadow=False)
+        self.type(d, (0.5, self.v(0.1, 0.2)), self.v("Your day is full of answers.", "Your day is\nfull of answers."),
+                  self.v(64, 88), SERIF, alpha=1 - ease(t / 0.35))
         f = self.flow(t + 6)
         rise = 0.35 + 0.65 * ease(t / 0.5)
         sweep = np.clip(1.5 - np.abs(self.gy - 1.2 + t * 0.8) * 3, 0, 1)
@@ -479,14 +504,15 @@ class Film:
         col[key] = np.array(MINT) / 255
         fld += self.field(inten, col, scroll=200 + t * 20)
         a = ease((t - 0.5) / 0.3)
-        self.type(d, (0.5, 0.455), "Taset keeps the words.", self.v(96, 84), SERIF, alpha=a)
-        self.type(d, (0.5, 0.55), self.v("Not screenshots. Not video. Just text, on your Mac.",
-                                         "No screenshots. Just text, on your Mac."), 44, SANS,
+        self.type(d, (0.5, self.v(0.455, 0.45)), self.v("Taset keeps the words.", "Taset keeps\nthe words."),
+                  self.v(96, 110), SERIF, alpha=a)
+        self.type(d, (0.5, self.v(0.55, 0.56)), self.v("Not screenshots. Not video. Just text, on your Mac.",
+                                                       "No screenshots.\nJust text, on your Mac."), self.v(44, 54), SANS,
                   alpha=ease((t - 0.9) / 0.35))
         return {"zoom": 1.0 + 0.05 * t, "push": 1.0 + 0.01 * t}
 
     def s_reveal(self, t, fld, d, ov):
-        m = self.mask("Taset Neo", self.v(50, 32), 0.43, blur=0.6)
+        m = self.mask("Taset Neo", self.v(50, 40), 0.43, blur=0.6)
         form = expo_out(t / 0.8)
         f = self.flow(t + 9)
         inten = (0.1 + 0.4 * f ** 2) * (1 - 0.75 * form) + m * form * (1.5 + 0.5 * f)
@@ -495,8 +521,9 @@ class Film:
         fld += self.field(inten, col, scroll=300 + t * 4)
         solid = self.fit(np.repeat(np.repeat(m * form, CELL, 0), CELL, 1)[..., None])
         fld += solid * (np.array(MINT, np.float32) / 255) * 0.12
-        self.type(d, (0.5, 0.43), "Taset Neo", self.v(190, 120), SERIF, INK, alpha=ease((t - 0.4) / 0.4))
-        self.type(d, (0.5, 0.7), "Memory for you and your AI agents.", self.v(56, 50), SANS,
+        self.type(d, (0.5, 0.43), "Taset Neo", self.v(190, 168), SERIF, INK, alpha=ease((t - 0.4) / 0.4))
+        self.type(d, (0.5, self.v(0.7, 0.62)), self.v("Memory for you and your AI agents.",
+                                                     "Memory for you\nand your AI agents."), self.v(56, 62), SANS,
                   alpha=ease((t - 0.7) / 0.35))
         return {"zoom": 1.06 - 0.06 * expo_out(t / 1.2), "flash": 0.55 * max(0.0, 1 - t / 0.25),
                 "push": 1.0 + 0.018 * t}
@@ -510,18 +537,18 @@ class Film:
         found = ease((t - 1.9) / 0.4)
         inten = (0.05 + 0.2 * f ** 2) * (1 - 0.5 * found)
         fld += self.field(inten, DIM, scroll=scroll)
-        top = self.v(0.2, 0.24)
+        top = self.v(0.2, 0.22)
         qa = ease(t / 0.2)
         x0, x1 = self.v((0.14, 0.86), (0.04, 0.96))
-        h = self.v(0.065, 0.032)
+        h = self.v(0.065, 0.038)
         a = int(255 * qa)
         d.rounded_rectangle((x0 * self.W, (top - h) * self.H, x1 * self.W, (top + h) * self.H), radius=60 * self.u,
                             fill=WIN + (a,), outline=EDGE + (a,), width=2)
         q = self.v("What did we decide about the Globex export?", "What did we decide on Globex?")
         n = int(clamp((t - 0.2) * 32, 0, len(q)))
         caret = "|" if t < 2.0 and (n < len(q) or int(t * 3) % 2 == 0) else ""
-        self.type(d, (x0 + 0.03, top), q[:n] + caret, 46, SANS, alpha=qa, anchor="lm")
-        cy = self.v(0.6, 0.56)
+        self.type(d, (x0 + self.v(0.03, 0.05), top), q[:n] + caret, self.v(46, 54), SANS, alpha=qa, anchor="lm")
+        cy = self.v(0.6, 0.52)
         # Sources light up around the frame, then pull into the answer.
         for k, (word, wx, wy) in enumerate(self.TOKENS):
             if self.vertical:
@@ -533,33 +560,51 @@ class Film:
             bx = wx + (0.5 - wx) * pull
             by = wy + (cy - wy) * pull
             self.glow(ov, bx, by, 90 * self.u, 36 * self.u, AMBER, 0.18 * appear * (1 - pull))
-            self.type(d, (bx, by), word, self.v(40, 36) * (1 - 0.4 * pull), MONO, AMBER, alpha=appear * (1 - pull))
+            self.type(d, (bx, by), word, self.v(40, 50) * (1 - 0.4 * pull), MONO, AMBER, alpha=appear * (1 - pull))
         if t > 2.95:
             p = back_out((t - 2.95) / 0.45)
-            w, hh = self.v((0.62, 0.13), (0.92, 0.075))
+            w, hh = self.v((0.62, 0.13), (0.92, 0.1))
             s = 0.92 + 0.08 * p
             a = int(255 * clamp((t - 2.95) / 0.15))
             self.glow(ov, 0.5, cy, w * self.W * 0.75, hh * self.H * 3.0, AMBER, 0.22 * a / 255)
             d.rounded_rectangle(((0.5 - w / 2 * s) * self.W, (cy - hh * s) * self.H, (0.5 + w / 2 * s) * self.W,
                                  (cy + hh * s) * self.H), radius=28 * self.u, fill=WIN + (a,),
                                 outline=AMBER + (int(a * 0.7),), width=2)
-            self.type(d, (0.5, cy - self.v(0.035, 0.02)), "Batch rows in 500s, ship Friday.", self.v(66, 56), SERIF,
+            self.type(d, (0.5, cy - self.v(0.035, 0.03)), self.v("Batch rows in 500s, ship Friday.",
+                                                                "Batch rows in 500s,\nship Friday."), self.v(66, 72), SERIF,
                       alpha=a / 255)
             ca = ease((t - 3.35) / 0.3)
             dx = self.v(0.13, 0.22)
-            self.pill(d, 0.5 - dx, cy + self.v(0.06, 0.035), "Tue 14:32 · Mail", ca, AMBER, 30)
-            self.pill(d, 0.5 + dx, cy + self.v(0.06, 0.035), "Wed 10:05 · Standup", ca, AMBER, 30)
-        self.type(d, (0.5, self.v(0.88, 0.8)), self.v("Ask in plain words. Every answer shows its source.",
-                                                       "Every answer shows its source."), 46, SANS,
+            self.pill(d, 0.5 - dx, cy + self.v(0.06, 0.055), "Tue 14:32 · Mail", ca, AMBER, self.v(30, 32))
+            self.pill(d, 0.5 + dx, cy + self.v(0.06, 0.055), "Wed 10:05 · Standup", ca, AMBER, self.v(30, 32))
+        self.type(d, (0.5, self.v(0.88, 0.76)), self.v("Ask in plain words. Every answer shows its source.",
+                                                       "Ask in plain words.\nEvery answer shows\nits source."),
+                  self.v(46, 60), SANS,
                   alpha=ease((t - 3.6) / 0.35))
         return {"zoom": 1.0 + 0.015 * t, "push": 1.0 + 0.012 * t}
 
     def s_agents(self, t, fld, d, ov):
         f = self.flow(t + 20, 0.8)
         fld += self.field(0.04 + 0.14 * f ** 2, DIM, scroll=600 + t * 3)
-        self.type(d, (0.5, self.v(0.13, 0.24)), self.v("Now your AI agents remember too.", "Your AI agents remember too."),
-                  self.v(66, 60), SERIF, alpha=ease(t / 0.25))
+        self.type(d, (0.5, self.v(0.13, 0.17)), self.v("Now your AI agents remember too.",
+                                                      "Now your AI agents\nremember too."),
+                  self.v(66, 88), SERIF, alpha=ease(t / 0.25))
         u = self.u
+        if self.vertical:
+            img = self.terminal(t, [
+                ([("you › why did the export", INK)], 0.2, 48), ([("      test fail yesterday?", INK)], None, 48),
+                ([("claude › ", MUTED), ("● taset", MINT), (".context_search", MINT)], 1.3, 90),
+                ([('         ("export test failed")', MUTED)], None, 90),
+                ([("         ", INK), ("ERR_EXPORT_TIMEOUT", RED)], 1.85, 80),
+                ([("         job 8812, ", INK), ("Tue 14:32", AMBER)], None, 80),
+                ([("         You batched rows", INK)], 2.35, 80),
+                ([("         in ", INK), ("500s", MINT), (". Retry open.", INK)], None, 80)], 40, 130, 86)
+            p = expo_out(t / 0.7)
+            self.place(ov, img, 0.5, 0.5, tilt=0.3 * (1 - p) - 0.04, scale=0.88 + 0.06 * p)
+            pa = ease((t - 3.2) / 0.3)
+            self.glow(ov, 0.5, 0.8, 480, 90, MINT, 0.3 * pa)
+            self.pill(d, 0.5, 0.8, "Claude Code · Codex · any MCP agent", pa, MINT, 34)
+            return {"zoom": 1.0 + 0.01 * t, "push": 1.0 + 0.016 * t}
         img = self.card("terminal").copy()
         dd = ImageDraw.Draw(img)
         sz = 36 * u
@@ -580,7 +625,8 @@ class Film:
         return {"zoom": 1.0 + 0.01 * t, "push": 1.0 + 0.016 * t}
 
     def s_trust(self, t, fld, d, ov):
-        words = ["Text only.", "Stays on your Mac.", "Open source. Free."]
+        words = ["Text only.", "Stays on your Mac.", "Open source. Free."] if not self.vertical else \
+            ["Text only.", "Stays on\nyour Mac.", "Open source.\nFree."]
         i = min(2, int(t / 1.0))
         lt = t - i
         f = self.flow(t + 30)
@@ -591,21 +637,24 @@ class Film:
         inten = 0.04 + (0.25 + 0.85 * f ** 1.5) * ring
         fld += self.field(inten, MINT, scroll=700 + t * 10)
         p = back_out(lt / 0.3)
-        self.type(d, (0.5, 0.5), words[i], self.v(136, 100) * (0.94 + 0.06 * p), SERIF)
+        self.type(d, (0.5, 0.5), words[i], self.v(136, 112) * (0.94 + 0.06 * p), SERIF)
         return {"flash": 0.2 * max(0.0, 1 - lt / 0.1), "push": 1.0 + 0.02 * lt}
 
     def s_end(self, t, fld, d, ov):
         f = self.flow(t + 40, 0.5)
         fld += self.field((0.03 + 0.1 * f ** 2) * ease(t / 0.6), DIM, scroll=800 + t * 2)
         p = back_out(t / 0.5)
-        self.type(d, (0.5, 0.4), "Taset Neo", self.v(150, 130) * (0.95 + 0.05 * p), SERIF, alpha=ease(t / 0.2))
+        self.type(d, (0.5, 0.4), "Taset Neo", self.v(150, 160) * (0.95 + 0.05 * p), SERIF, alpha=ease(t / 0.2))
         w = 0.08 * expo_out((t - 0.3) / 0.6)
         y = self.v(0.5, 0.46) * self.H
         d.line((self.W * (0.5 - w), y, self.W * (0.5 + w), y), fill=MINT + (255,), width=4)
-        self.type(d, (0.5, self.v(0.58, 0.52)), "Memory for you and your AI agents.", self.v(50, 44), SANS,
+        self.type(d, (0.5, self.v(0.58, 0.53)), self.v("Memory for you and your AI agents.",
+                                                      "Memory for you\nand your AI agents."), self.v(50, 58), SANS,
                   alpha=ease((t - 0.5) / 0.4))
-        self.type(d, (0.5, self.v(0.71, 0.62)), REPO, self.v(48, 38), MONO, MINT, alpha=ease((t - 0.8) / 0.4))
-        self.type(d, (0.5, self.v(0.79, 0.67)), "Free download for Mac  ·  Open source", 36, SANS, (212, 212, 216),
+        self.type(d, (0.5, self.v(0.71, 0.63)), REPO, self.v(48, 42), MONO, MINT, alpha=ease((t - 0.8) / 0.4))
+        self.type(d, (0.5, self.v(0.79, 0.68)), self.v("Free download for Mac  ·  Open source",
+                                                      "Free download for Mac\nOpen source"), self.v(36, 44), SANS,
+                  (212, 212, 216),
                   alpha=ease((t - 1.3) / 0.4))
         return {"push": 1.0 + 0.008 * t}
 
