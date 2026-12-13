@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Taset Neo — it remembers your workday</title>
-<meta name="description" content="Taset Neo keeps a private, searchable memory of your workday on your Mac, so you and the AI agents you work with never start from zero. Beta for macOS.">
+<title>Taset Neo — your agents finally know what you did yesterday</title>
+<meta name="description" content="Your agents finally know what you did yesterday. Taset Neo keeps the text of your workday on your Mac, so you, Claude Code, Codex and any MCP agent can ask about it, with sources. Text only, local, open source. Beta for macOS.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/mira.png">
 <style>
@@ -66,6 +66,7 @@ header nav a:hover{color:var(--ink)}
 .tag i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 h1{font-size:clamp(38px,5.2vw,66px);line-height:1.03}
 h1 span{display:block;white-space:nowrap}
+@media (max-width:560px){h1 span{white-space:normal}}
 .lede{font-size:clamp(17.5px,1.55vw,20px);line-height:1.5;color:var(--soft);margin:20px 0 24px}
 .facts{list-style:none;margin:0 0 28px;padding:0;display:grid;gap:11px;font-size:16px;color:var(--soft)}
 .facts li{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:baseline}
@@ -145,7 +146,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betw
   <div class="wrap">
     <div class="say">
       <div class="tag"><i></i>Beta for Mac</div>
-      <h1><span>Taset remembers</span><span>your workday.</span></h1>
+      <h1><span>Your agents finally know</span><span>what you did yesterday.</span></h1>
       <p class="lede">It reads the words in the window in front of you and keeps them on your Mac. You and your AI agents can ask about any of it, tomorrow or next winter.</p>
       <ul class="facts">
         <li><span>01</span><p><b>Ask, and get the moment back.</b> <span class="d">“What did I promise Acme on Tuesday?” Every answer shows where it came from.</span></p></li>

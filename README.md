@@ -1,6 +1,8 @@
 # Taset Neo
 
-Taset Neo keeps a private, searchable memory of your workday on your own computer, so you and the AI agents you
+**Your agents finally know what you did yesterday.**
+
+Taset Neo keeps a private, searchable record of your workday on your own computer, so you and the AI agents you
 work with (Claude Code, Codex and others) can ask about it later. It reads the **words** in the window in front
 of you. It keeps no screenshots and no video, has no account, and uploads nothing.
 

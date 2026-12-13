@@ -522,8 +522,8 @@ class Film:
         solid = self.fit(np.repeat(np.repeat(m * form, CELL, 0), CELL, 1)[..., None])
         fld += solid * (np.array(MINT, np.float32) / 255) * 0.12
         self.type(d, (0.5, 0.43), "Taset Neo", self.v(190, 168), SERIF, INK, alpha=ease((t - 0.4) / 0.4))
-        self.type(d, (0.5, self.v(0.7, 0.62)), self.v("Memory for you and your AI agents.",
-                                                     "Memory for you\nand your AI agents."), self.v(56, 62), SANS,
+        self.type(d, (0.5, self.v(0.7, 0.62)), self.v("Your agents finally know what you did yesterday.",
+                                                     "Your agents finally know\nwhat you did yesterday."), self.v(56, 62), SANS,
                   alpha=ease((t - 0.7) / 0.35))
         return {"zoom": 1.06 - 0.06 * expo_out(t / 1.2), "flash": 0.55 * max(0.0, 1 - t / 0.25),
                 "push": 1.0 + 0.018 * t}
@@ -648,8 +648,8 @@ class Film:
         w = 0.08 * expo_out((t - 0.3) / 0.6)
         y = self.v(0.5, 0.46) * self.H
         d.line((self.W * (0.5 - w), y, self.W * (0.5 + w), y), fill=MINT + (255,), width=4)
-        self.type(d, (0.5, self.v(0.58, 0.53)), self.v("Memory for you and your AI agents.",
-                                                      "Memory for you\nand your AI agents."), self.v(50, 58), SANS,
+        self.type(d, (0.5, self.v(0.58, 0.53)), self.v("Your agents finally know what you did yesterday.",
+                                                      "Your agents finally know\nwhat you did yesterday."), self.v(50, 58), SANS,
                   alpha=ease((t - 0.5) / 0.4))
         self.type(d, (0.5, self.v(0.71, 0.63)), REPO, self.v(48, 42), MONO, MINT, alpha=ease((t - 0.8) / 0.4))
         self.type(d, (0.5, self.v(0.79, 0.68)), self.v("Free download for Mac  ·  Open source",
