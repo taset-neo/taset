@@ -17,6 +17,12 @@ Both download buttons fetch `Taset-Neo-Mac.dmg` from the page's own address. The
 the way `.github/workflows/desktop.yml` does (signed with the stable certificate), put it in this folder, and deploy.
 When it changes, correct the version and size in the note under the button.
 
+## The films
+
+`taset-launch.mp4` (the 30-second launch film, linked under the button) and `taset-explainer.mp4` (the install
+explainer) are served from this folder too and are not in git either. Render them with `video/make_launch.py` and
+`video/make_explainer.py`, put them here, and deploy.
+
 ## Hosting
 
 Live at https://taset.up.railway.app (Railway project `taset`, service `taset`; a temporary address until a domain

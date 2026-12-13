@@ -9,7 +9,7 @@
 # (`uv tool uninstall taset`, `pipx uninstall taset`, or delete those two paths).
 set -eu
 
-SOURCE="${TASET_SOURCE:-https://github.com/shubhamjoshipromail-svg/taset/archive/refs/heads/main.tar.gz}"
+SOURCE="${TASET_SOURCE:-https://github.com/taset-neo/taset/archive/refs/heads/main.tar.gz}"
 EXTRAS=""
 [ "$(uname -s)" = "Darwin" ] && EXTRAS="[keychain]"
 

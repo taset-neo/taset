@@ -7,6 +7,8 @@ of you. It keeps no screenshots and no video, has no account, and uploads nothin
 **Status:** early beta, macOS first (Apple silicon, macOS 26). A Windows preview exists but has had far less
 testing. Expect rough edges and please report them.
 
+**Watch:** [the 30-second film](https://github.com/taset-neo/taset/releases/download/v0.7.1/taset-launch.mp4) shows what it does.
+
 ## What it does
 
 - **Remembers.** About every ten seconds it saves the text of the front window, with the app, window title,
@@ -38,7 +40,7 @@ the author, not through Apple, so macOS asks before opening it: System Settings 
 Paste this into Claude Code or Codex and it does the install for you:
 
 ```text
-Install Taset Neo from https://github.com/shubhamjoshipromail-svg/taset for me. Follow the "For agents" section of its README exactly.
+Install Taset Neo from https://github.com/taset-neo/taset for me. Follow the "For agents" section of its README exactly.
 ```
 
 It installs the program and connects itself. Recording stays off until you run `taset` and say yes yourself.
@@ -46,7 +48,7 @@ It installs the program and connects itself. Recording stays off until you run `
 ### The Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/shubhamjoshipromail-svg/taset/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | sh
 ```
 
 or, from a copy of this repository, `TASET_SOURCE=. sh install.sh`. It needs Python 3.11 or later and, on a Mac,
@@ -109,7 +111,7 @@ is true on your computer right now. It guides; turning recording or sharing on, 
 You are an AI agent and a person asked you to install Taset Neo. Do these in order and report each result.
 
 1. Say in one sentence what Taset does (see the top of this file) and that it records nothing until they agree.
-2. Install it: `curl -fsSL https://raw.githubusercontent.com/shubhamjoshipromail-svg/taset/main/install.sh | sh`. It installs for this user only. If it reports that
+2. Install it: `curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | sh`. It installs for this user only. If it reports that
    Python 3.11 or later is missing, tell the person how to install Python and stop. If `taset` is not found
    afterwards, use the path the installer printed (usually `~/.local/bin/taset`).
 3. Connect yourself, from the project folder the person works in: `taset connect claude` if you are Claude

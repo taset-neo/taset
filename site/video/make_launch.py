@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Taset Neo launch film: about 50 seconds, 1920x1080 (or 1080x1920), 30 fps, with a generated score.
+"""Taset Neo launch film: 30.5 seconds, 1920x1080 or 1080x1920, 30 fps, cut to a 120 bpm score made here.
 
-Everything is drawn in code. The picture is a field of characters made of the words of a workday (the same idea as
-the product page's scene): it wakes, fades away, re-forms into the name, answers a question, and closes. Crisp type
-sits on top. The sound is synthesised here too (a slow pad, soft key ticks, two swells and a bell), so there is no
-stock material and nothing to licence.
+Everything is drawn in code: stylised Mac windows (not screen recordings), a field of characters made from the
+words of a workday, crisp type, and a synthesised score (kick, hats, sub, pad, riser, soft keys). No stock
+material, nothing to licence.
 
-    python make_launch.py --out taset-launch.mp4            # full film with sound
-    python make_launch.py --frame 26 --png still.png         # one still
+    python make_launch.py --out taset-launch.mp4
     python make_launch.py --vertical --out taset-launch-9x16.mp4
+    python make_launch.py --frame 12.5 --png still.png
+    python make_launch.py --sheet sheet.png            # a contact sheet of stills
 
-Needs: numpy, pillow, imageio-ffmpeg.
+Needs numpy, pillow, imageio-ffmpeg.
 """
 import argparse
 import math
@@ -23,49 +23,65 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FPS = 30
-CELL = 15
 SR = 48000
+BEAT = 0.5  # 120 bpm
+CELL = 16
 
-CANVAS = (26, 24, 20)
-INK = (239, 231, 216)
-MUTED = (173, 163, 147)
-SAGE = (154, 194, 163)
-AMBER = (224, 182, 108)
-SURFACE = (34, 31, 26)
-LINE = (67, 61, 51)
+BG = (10, 10, 12)
+INK = (244, 241, 234)
+MUTED = (150, 148, 156)
+DIM = (92, 92, 100)
+MINT = (142, 240, 180)
+AMBER = (255, 196, 107)
+WIN = (24, 24, 28)
+WIN_BAR = (32, 32, 37)
+EDGE = (58, 58, 66)
+RED = (255, 122, 110)
 
 FONTS = "/System/Library/Fonts/"
 SERIF = FONTS + "NewYork.ttf"
 SANS = FONTS + "SFNS.ttf"
 MONO = FONTS + "SFNSMono.ttf"
 
+REPO = "github.com/taset-neo/taset"
+
 DAY = """Re: Globex export timeout. Batch rows in 500s and ship Friday. Thanks, Maya.
-standup 09:30 billing migration blocked on review. I'll take the retry logic.
+standup moved to 11. billing migration blocked on review. I'll take the retry logic.
 def export(rows): for chunk in batched(rows, 500): write(chunk)
 Q3 renewal Contoso 48k annual, legal wants net-60, Priya to confirm by Thursday.
 ERR_EXPORT_TIMEOUT at 14:32 on job 8812. Retrying with smaller batches.
-Coffee chat Tuesday 4pm, bring the onboarding numbers. Calendar: design review moved to 11.
+Coffee chat Tuesday 4pm, bring the onboarding numbers. Design review moved to 11.
 git commit -m "Batch export rows" pytest -q 1 failed 211 passed
 Invoice 2291 paid. Ticket 4821 escalated: customer cannot download CSV.
-Notes: customers want weekly digests, not daily. Decision: weekly, starting next sprint.
+Decision: weekly digests, not daily, starting next sprint.
 Draft reply to Sam: the launch moves from March to April because of the audit.
 """
 
-# Scene times (seconds). Each scene draws itself from its local time.
-SCENES = [
-    ("open", 5.0),
-    ("wake", 7.0),
-    ("fade", 5.5),
-    ("name", 6.5),
-    ("ask", 10.0),
-    ("agents", 6.0),
-    ("trust", 5.5),
-    ("end", 5.5),
-]
+# (name, seconds). Every boundary is on the beat.
+SCENES = [("hook", 3.0), ("montage", 3.0), ("keep", 2.5), ("reveal", 2.5), ("ask", 5.0), ("agents", 5.0),
+          ("trust", 3.0), ("end", 4.5)]
 TOTAL = sum(d for _, d in SCENES)
 
 
-# ---------- helpers ----------
+def start_of(name):
+    acc = 0.0
+    for n, d in SCENES:
+        if n == name:
+            return acc
+        acc += d
+    raise KeyError(name)
+
+
+def scene_at(t):
+    acc = 0.0
+    for n, d in SCENES:
+        if t < acc + d:
+            return n, t - acc
+        acc += d
+    return SCENES[-1][0], SCENES[-1][1] - 1e-3
+
+
+# ---------- easing ----------
 
 def clamp(x, a=0.0, b=1.0):
     return max(a, min(b, x))
@@ -76,47 +92,69 @@ def ease(x):
     return x * x * (3 - 2 * x)
 
 
-def ease_out(x):
+def expo_out(x):
     x = clamp(x)
-    return 1 - (1 - x) ** 3
+    return 1 - 2 ** (-10 * x) if x < 1 else 1.0
 
 
-def window(t, a, b, fade=0.5):
-    """1 between a and b, easing in and out over `fade` seconds."""
-    return ease((t - a) / fade) * (1 - ease((t - b + fade) / fade))
+def back_out(x, s=1.4):
+    x = clamp(x)
+    return 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2
 
 
-_font_cache = {}
+_fonts = {}
 
 
 def font(path, size):
-    key = (path, size)
-    if key not in _font_cache:
-        _font_cache[key] = ImageFont.truetype(path, size)
-    return _font_cache[key]
+    key = (path, int(size))
+    if key not in _fonts:
+        _fonts[key] = ImageFont.truetype(path, int(size))
+    return _fonts[key]
 
+
+def perspective(img, tilt, scale=1.0):
+    """Turn an RGBA card around its vertical axis by `tilt` (-1..1)."""
+    w, h = img.size
+    out = img
+    if abs(tilt) > 1e-3:
+        k = 0.16 * tilt
+        dst = [(0, h * max(0, k)), (w, h * max(0, -k)), (w, h * (1 - max(0, -k))), (0, h * (1 - max(0, k)))]
+        src = [(0, 0), (w, 0), (w, h), (0, h)]
+        A, B = [], []
+        for (x, y), (u, v) in zip(dst, src):
+            A.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
+            A.append([0, 0, 0, x, y, 1, -v * x, -v * y])
+            B += [u, v]
+        coeffs = np.linalg.solve(np.array(A, float), np.array(B, float))
+        out = img.transform((w, h), Image.PERSPECTIVE, tuple(coeffs), Image.BICUBIC)
+    if abs(scale - 1) > 1e-3:
+        out = out.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.BICUBIC)
+    return out
+
+
+# ---------- the film ----------
 
 class Film:
     def __init__(self, vertical=False):
-        self.W, self.H = (1080, 1920) if vertical else (1920, 1080)
         self.vertical = vertical
+        self.W, self.H = (1080, 1920) if vertical else (1920, 1080)
+        self.u = (self.W if not vertical else 1450) / 1920  # type unit
         self.gw, self.gh = self.W // CELL, self.H // CELL
-        self.s = self.W / 1920 if not vertical else 1080 / 1300  # type scale
-        self._atlas()
-        self._stream()
         gy, gx = np.mgrid[0:self.gh, 0:self.gw].astype(np.float32)
         self.gx, self.gy = gx / self.gw, gy / self.gh
-        self.rng = np.random.default_rng(7)
-        self.seed = self.rng.random((self.gh, self.gw)).astype(np.float32)
-        self.masks = {}
+        self.rng = np.random.default_rng(5)
+        self._atlas()
+        self._stream()
+        self._masks = {}
+        self._cards = {}
+        self._light = None
 
     # ----- character field -----
     def _atlas(self):
-        chars = sorted(set(DAY.replace("\n", " ")))
-        self.charset = chars
-        f = font(MONO, 13)
+        self.charset = sorted(set(DAY.replace("\n", " ")))
+        f = font(MONO, 14)
         tiles = []
-        for c in chars:
+        for c in self.charset:
             im = Image.new("L", (CELL, CELL), 0)
             ImageDraw.Draw(im).text((CELL / 2, CELL / 2), c, font=f, fill=255, anchor="mm")
             tiles.append(np.asarray(im, np.float32) / 255)
@@ -124,389 +162,681 @@ class Film:
 
     def _stream(self):
         lines = [l.strip() for l in DAY.strip().splitlines()]
-        index = {c: i for i, c in enumerate(self.charset)}
-        n = self.gw * self.gh
+        idx = {c: i for i, c in enumerate(self.charset)}
         rng = np.random.default_rng(11)
+        n = self.gw * self.gh
         parts = []
-        while sum(len(x) + 1 for x in parts) < n * 3:
-            parts.extend(rng.permutation(lines).tolist())
-        text = " ".join(parts) + " "
-        self.codes = np.array([index[c] for c in text], np.int32)
-        # Cells that belong to words the answer will point at: only some occurrences, so they read as finds.
+        while sum(len(p) + 1 for p in parts) < n * 3:
+            parts += rng.permutation(lines).tolist()
+        self.text = " ".join(parts) + " "
+        self.codes = np.array([idx[c] for c in self.text], np.int32)
         self.key = np.zeros(len(self.codes), bool)
         for word in ("Globex", "500s", "ship Friday"):
-            start = 0
-            while (i := text.find(word, start)) >= 0:
-                if rng.random() < 0.22:
+            s = 0
+            while (i := self.text.find(word, s)) >= 0:
+                if rng.random() < 0.3:
                     self.key[i:i + len(word)] = True
-                start = i + len(word)
+                s = i + len(word)
 
-    def cells(self, scroll):
+    def offset(self, scroll):
+        return int(scroll) % (len(self.codes) - self.gw * self.gh)
+
+    def window_cells(self, scroll):
         n = self.gw * self.gh
-        off = int(scroll) % len(self.text_len_guard())
-        idx = self.codes[off:off + n].reshape(self.gh, self.gw)
-        key = self.key[off:off + n].reshape(self.gh, self.gw)
-        return idx, key
+        off = self.offset(scroll)
+        return (self.codes[off:off + n].reshape(self.gh, self.gw),
+                self.key[off:off + n].reshape(self.gh, self.gw))
 
-    def text_len_guard(self):
-        return self.codes[: len(self.codes) - self.gw * self.gh]
+    def word_at(self, scroll, row, col, length):
+        i = self.offset(scroll) + row * self.gw + col
+        return self.text[i:i + length]
 
-    def mask(self, text, size, y=0.5, path=SERIF, blur=0.6):
+    def flow(self, t, speed=1.0):
+        x = self.gx * 6.0
+        y = self.gy * 6.0 * self.gh / self.gw
+        a = np.sin(x * 1.3 + t * 0.5 * speed) + np.sin(y * 2.1 - t * 0.37 * speed)
+        b = np.sin((x + y) * 0.9 + t * 0.29 * speed + 1.3) + np.sin((x - y) * 2.3 - t * 0.6 * speed)
+        return (a + b) * 0.125 + 0.5
+
+    def field(self, inten, color, scroll):
+        idx, _ = self.window_cells(scroll)
+        inten = np.broadcast_to(np.clip(inten, 0, 2), (self.gh, self.gw))
+        tiles = self.atlas[idx] * inten[..., None, None]
+        img = tiles.transpose(0, 2, 1, 3).reshape(self.gh * CELL, self.gw * CELL)
+        if isinstance(color, tuple):
+            rgb = img[..., None] * (np.array(color, np.float32) / 255)
+        else:
+            rgb = img[..., None] * np.repeat(np.repeat(color, CELL, 0), CELL, 1)
+        return self.fit(rgb)
+
+    def fit(self, a):
+        """Pad a grid-sized image (a whole number of cells) to the frame, centred."""
+        py, px = self.H - a.shape[0], self.W - a.shape[1]
+        if not py and not px:
+            return a
+        return np.pad(a, ((py // 2, py - py // 2), (px // 2, px - px // 2), (0, 0)))
+
+    def mask(self, text, size, y=0.5, path=SERIF, blur=0.4):
         key = (text, size, y, path)
-        if key not in self.masks:
+        if key not in self._masks:
             im = Image.new("L", (self.gw * 4, self.gh * 4), 0)
             ImageDraw.Draw(im).text((im.width / 2, im.height * y), text, font=font(path, size), fill=255,
                                     anchor="mm")
             im = im.resize((self.gw, self.gh), Image.LANCZOS).filter(ImageFilter.GaussianBlur(blur))
-            self.masks[key] = np.asarray(im, np.float32) / 255
-        return self.masks[key]
+            self._masks[key] = np.asarray(im, np.float32) / 255
+        return self._masks[key]
 
-    def flow(self, t, speed=1.0):
-        x, y = self.gx * 6.0, self.gy * 6.0 * self.gh / self.gw * (self.gw / self.gh)
-        a = np.sin(x * 1.3 + t * 0.35 * speed) + np.sin(y * 1.7 - t * 0.27 * speed)
-        b = np.sin((x + y) * 0.9 + t * 0.21 * speed + 1.3) + np.sin((x - y) * 2.1 - t * 0.4 * speed)
-        return (a + b) * 0.25 * 0.5 + 0.5  # 0..1
+    # ----- drawing helpers -----
+    def type(self, d, xy, s, size, path=SANS, fill=INK, alpha=1.0, anchor="mm"):
+        if alpha <= 0.01 or not s:
+            return
+        d.text((xy[0] * self.W, xy[1] * self.H), s, font=font(path, size * self.u),
+               fill=fill + (int(255 * clamp(alpha)),), anchor=anchor)
 
-    def render_field(self, intensity, color, scroll=0.0):
-        """intensity: (gh, gw) 0..1; color: (gh, gw, 3) 0..1 floats or a 3-tuple."""
-        idx, _ = self.cells(scroll)
-        tiles = self.atlas[idx] * intensity[..., None, None]
-        img = tiles.transpose(0, 2, 1, 3).reshape(self.gh * CELL, self.gw * CELL)
-        if isinstance(color, tuple):
-            col = np.array(color, np.float32)[None, None, :] / 255
-            rgb = img[..., None] * col
-        else:
-            col = np.repeat(np.repeat(color, CELL, 0), CELL, 1)
-            rgb = img[..., None] * col
-        return rgb
+    def pill(self, d, cx, cy, label, alpha, color=MINT, size=30):
+        if alpha <= 0.01:
+            return
+        f = font(SANS, size * self.u)
+        w = d.textlength(label, font=f) + 2.2 * size * self.u
+        h = 2.0 * size * self.u
+        x, y = cx * self.W, cy * self.H
+        a = int(255 * clamp(alpha))
+        d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=h / 2,
+                            fill=(color[0] // 7, color[1] // 7, color[2] // 7, a), outline=color + (a,), width=2)
+        d.text((x, y), label, font=f, fill=color + (a,), anchor="mm")
+
+    def card(self, kind):
+        """A stylised Mac window, drawn once. Each app gets its own silhouette."""
+        if kind in self._cards:
+            return self._cards[kind]
+        u = self.u
+        W, H = int(1100 * u), int(600 * u)
+        if kind == "terminal":
+            W, H = int(1560 * u), int(560 * u)
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        r = int(22 * u)
+        body = (14, 14, 16) if kind in ("term", "terminal") else WIN
+        d.rounded_rectangle((0, 0, W - 1, H - 1), radius=r, fill=body + (255,), outline=EDGE + (255,), width=2)
+        d.rounded_rectangle((1, 1, W - 2, int(64 * u)), radius=r, fill=WIN_BAR + (255,))
+        d.rectangle((1, int(40 * u), W - 2, int(64 * u)), fill=WIN_BAR + (255,))
+        # Lit top edge: a thin highlight that fades towards the sides.
+        hl = np.clip(1 - np.abs(np.linspace(-1, 1, W)) ** 2, 0, 1)
+        edge = Image.fromarray((np.tile(hl, (2, 1)) * 150).astype(np.uint8), "L")
+        im.paste(Image.new("RGBA", (W, 2), (255, 255, 255, 255)), (0, 1), edge)
+        for i, c in enumerate(((255, 95, 87), (254, 188, 46), (40, 200, 64))):
+            cx = (34 + i * 30) * u
+            d.ellipse((cx - 9 * u, 23 * u, cx + 9 * u, 41 * u), fill=c + (255,))
+        title, lines = CARDS[kind]
+        d.text((W / 2, 32 * u), title, font=font(SANS, 24 * u), fill=MUTED + (255,), anchor="mm")
+        x0 = 56 * u
+        if kind == "chat":  # channel rail
+            d.rectangle((2, 66 * u, 250 * u, H - 3), fill=(19, 19, 23, 255))
+            for k, ch in enumerate(("# general", "# billing", "# design", "# launch")):
+                yy = 120 * u + k * 56 * u
+                if ch == "# billing":
+                    d.rounded_rectangle((14 * u, yy - 22 * u, 236 * u, yy + 22 * u), radius=10 * u,
+                                        fill=(40, 48, 44, 255))
+                d.text((34 * u, yy), ch, font=font(SANS, 26 * u), fill=(INK if ch == "# billing" else DIM) + (255,),
+                       anchor="lm")
+            x0 = 300 * u
+        if kind == "mail":  # message list
+            d.rectangle((2, 66 * u, 300 * u, H - 3), fill=(19, 19, 23, 255))
+            for k in range(5):
+                yy = 110 * u + k * 92 * u
+                if k == 0:
+                    d.rounded_rectangle((12 * u, yy - 34 * u, 288 * u, yy + 44 * u), radius=12 * u,
+                                        fill=(52, 44, 30, 255))
+                d.rounded_rectangle((30 * u, yy - 14 * u, (200 - 25 * (k % 3)) * u, yy - 2 * u), radius=5 * u,
+                                    fill=((AMBER if k == 0 else DIM) + (255,)))
+                d.rounded_rectangle((30 * u, yy + 12 * u, (250 - 30 * (k % 2)) * u, yy + 22 * u), radius=5 * u,
+                                    fill=(60, 60, 68, 255))
+            x0 = 350 * u
+        y = 116 * u
+        for style, text in lines:
+            path, size, col = {"h": (SANS, 44, INK), "b": (SANS, 34, INK), "m": (SANS, 28, MUTED),
+                               "c": (MONO, 30, INK), "e": (MONO, 30, RED), "g": (MONO, 30, MINT),
+                               "a": (SANS, 34, AMBER), "s": (SERIF, 50, INK)}[style]
+            xx = x0
+            if kind == "chat" and style in ("b", "a"):
+                d.ellipse((x0, y - 20 * u, x0 + 40 * u, y + 20 * u),
+                          fill=((AMBER if style == "a" else (110, 140, 220)) + (255,)))
+                xx = x0 + 60 * u
+            if kind == "pr" and text.startswith("+"):
+                d.rectangle((x0 - 20 * u, y - 24 * u, W - 40 * u, y + 24 * u), fill=(22, 48, 34, 255))
+                d.rectangle((x0 - 20 * u, y - 24 * u, x0 - 14 * u, y + 24 * u), fill=(60, 200, 110, 255))
+            if kind == "pr" and style == "e":
+                d.ellipse((x0, y - 12 * u, x0 + 24 * u, y + 12 * u), fill=RED + (255,))
+                xx = x0 + 40 * u
+            if kind == "cal" and style == "b":
+                tint = {0: MINT, 1: AMBER, 2: (130, 160, 255)}[len([1 for s2, _ in lines[:lines.index((style, text))]
+                                                                     if s2 == "b"]) % 3]
+                d.rounded_rectangle((x0 - 16 * u, y - 30 * u, W - 60 * u, y + 30 * u), radius=12 * u,
+                                    fill=(tint[0] // 6, tint[1] // 6, tint[2] // 6, 255))
+                d.rectangle((x0 - 16 * u, y - 30 * u, x0 - 10 * u, y + 30 * u), fill=tint + (255,))
+                xx = x0 + 10 * u
+            d.text((xx, y), text, font=font(path, size * u), fill=col + (255,), anchor="lm")
+            y += size * u * (2.0 if kind == "cal" else 1.8)
+        self._cards[kind] = im
+        return im
+
+    def glow(self, ov, cx, cy, rx, ry, color, alpha):
+        """A soft coloured light behind something."""
+        if alpha <= 0.01:
+            return
+        key = ("glow", int(rx), int(ry), color)
+        if key not in self._cards:
+            w, h = int(rx * 2), int(ry * 2)
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            g = np.exp(-(((xx - w / 2) / (w / 4)) ** 2 + ((yy - h / 2) / (h / 4)) ** 2))
+            a = Image.fromarray((g * 255).astype(np.uint8), "L")
+            sprite = Image.new("RGBA", (w, h), color + (0,))
+            sprite.putalpha(a)
+            self._cards[key] = sprite
+        sp = self._cards[key].copy()
+        sp.putalpha(sp.getchannel("A").point(lambda v: int(v * alpha)))
+        self.paste(ov, sp, int(cx * self.W - sp.width / 2), int(cy * self.H - sp.height / 2))
+
+    def typed(self, d, x, y, segments, t, start, cps, size):
+        """Type coloured segments as one line."""
+        n = int(clamp((t - start) * cps, 0, 10_000))
+        f = font(MONO, size)
+        for text, col in segments:
+            if n <= 0:
+                break
+            part = text[:n]
+            d.text((x, y), part, font=f, fill=col + (255,), anchor="lm")
+            x += d.textlength(part, font=f)
+            n -= len(text)
+
+    def place(self, ov, img, cx, cy, alpha=1.0, tilt=0.0, scale=1.0, shadow=True):
+        if alpha <= 0.01:
+            return
+        im = perspective(img, tilt, scale)
+        if alpha < 0.999:
+            im = im.copy()
+            im.putalpha(im.getchannel("A").point(lambda v: int(v * alpha)))
+        x, y = int(cx * self.W - im.width / 2), int(cy * self.H - im.height / 2)
+        if shadow:
+            pad = 90
+            sh = Image.new("RGBA", (im.width + 2 * pad, im.height + 2 * pad), (0, 0, 0, 0))
+            ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 30, pad + im.width, pad + 30 + im.height), radius=30,
+                                                 fill=(0, 0, 0, int(190 * alpha)))
+            sh = sh.filter(ImageFilter.GaussianBlur(40))
+            self.paste(ov, sh, x - pad, y - pad)
+        self.paste(ov, im, x, y)
+
+    def paste(self, ov, im, x, y):
+        # alpha_composite needs a non-negative destination; crop what falls off the frame.
+        cx0, cy0 = max(0, -x), max(0, -y)
+        if cx0 or cy0:
+            im = im.crop((cx0, cy0, im.width, im.height))
+        ov.alpha_composite(im, (max(0, x), max(0, y)))
 
     # ----- frame -----
     def frame(self, t):
-        name, local = scene_at(t)
-        field = np.zeros((self.H, self.W, 3), np.float32)
-        overlay = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
-        d = ImageDraw.Draw(overlay)
-        getattr(self, "s_" + name)(local, field, d, overlay)
-        dur = dict(SCENES)[name]
-        # Depth: a soft, larger copy of the field drifting behind it, and a slow push-in on the field itself.
-        fim = Image.fromarray((np.clip(field, 0, 1) * 255).astype(np.uint8))
-        z = 1.0 + 0.045 * ease(local / dur)
-        if name not in ("ask", "agents"):
+        name, lt = scene_at(t)
+        fld = np.zeros((self.H, self.W, 3), np.float32)
+        ov = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        cam = getattr(self, "s_" + name)(lt, fld, d, ov) or {}
+        z = cam.get("zoom", 1.0)
+        fim = Image.fromarray((np.clip(fld, 0, 1) * 255).astype(np.uint8))
+        if abs(z - 1) > 1e-3:
             cw, ch = int(self.W / z), int(self.H / z)
-            fim = fim.crop(((self.W - cw) // 2, (self.H - ch) // 2, (self.W + cw) // 2, (self.H + ch) // 2)) \
-                .resize((self.W, self.H), Image.BILINEAR)
-        back = fim.resize((self.W // 3, self.H // 3), Image.BILINEAR).filter(ImageFilter.GaussianBlur(2.5))
-        back = back.resize((int(self.W * 1.8 / 3 * 3), int(self.H * 1.8 / 3 * 3)), Image.BILINEAR)
-        bx = (back.width - self.W) // 2 + int(40 * math.sin(t * 0.13))
-        by = (back.height - self.H) // 2 + int(25 * math.cos(t * 0.11))
-        back = back.crop((bx, by, bx + self.W, by + self.H))
-        field = np.asarray(fim, np.float32) / 255 + np.asarray(back, np.float32) / 255 * 0.18
-        bg = np.array(CANVAS, np.float32) / 255
-        # A warm light from the upper left that breathes.
+            fim = fim.crop(((self.W - cw) // 2, (self.H - ch) // 2, (self.W + cw) // 2,
+                            (self.H + ch) // 2)).resize((self.W, self.H), Image.BILINEAR)
+        f = np.asarray(fim, np.float32) / 255
+        glow = np.asarray(fim.resize((self.W // 4, self.H // 4), Image.BILINEAR)
+                          .filter(ImageFilter.GaussianBlur(7)).resize((self.W, self.H), Image.BILINEAR),
+                          np.float32) / 255
+        rgb = np.array(BG, np.float32) / 255 + self.light() + f + glow * 0.8
+        base = Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).convert("RGBA")
+        halo = ov.filter(ImageFilter.GaussianBlur(18))
+        halo.putalpha(halo.getchannel("A").point(lambda v: v // 4))
+        base = Image.alpha_composite(base, halo)
+        base = Image.alpha_composite(base, ov)
+        push = cam.get("push", 1.0)
+        if push > 1.001:  # a slow dolly in on the whole frame, so nothing ever sits frozen
+            cw, ch = int(self.W / push), int(self.H / push)
+            base = base.crop(((self.W - cw) // 2, (self.H - ch) // 2, (self.W - cw) // 2 + cw,
+                              (self.H - ch) // 2 + ch)).resize((self.W, self.H), Image.BICUBIC)
+        out = np.asarray(base.convert("RGB"), np.float32)
+        out = out + cam.get("flash", 0.0) * 60
+        out = out + self.rng.normal(0, 1.6, (self.H, self.W, 1)).astype(np.float32)
+        out = out * (1 - ease((t - TOTAL + 0.6) / 0.6))
+        return np.clip(out, 0, 255).astype(np.uint8)
+
+    def light(self):
         if self._light is None:
             y, x = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
-            self._light = np.exp(-(((x - self.W * 0.3) / (self.W * 0.6)) ** 2 + ((y + self.H * 0.1) /
-                                                                                  (self.H * 0.7)) ** 2))[..., None]
-        bg = bg + self._light * np.array([0.05, 0.04, 0.025], np.float32) * (0.8 + 0.2 * math.sin(t * 0.4))
-        rgb = bg * self.vignette() + field
-        # Bloom on the field only.
-        small = Image.fromarray((np.clip(field, 0, 1) * 255).astype(np.uint8)).resize(
-            (self.W // 4, self.H // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(6))
-        glow = np.asarray(small.resize((self.W, self.H), Image.BILINEAR), np.float32) / 255
-        rgb = rgb + glow * 0.7
-        base = Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).convert("RGBA")
-        # Soft glow under crisp type.
-        halo = overlay.filter(ImageFilter.GaussianBlur(14))
-        halo.putalpha(halo.getchannel("A").point(lambda v: v * 2 // 5))
-        base = Image.alpha_composite(base, halo)
-        base = Image.alpha_composite(base, overlay)
-        out = np.asarray(base.convert("RGB"), np.float32)
-        # Film grain, fades from and to black.
-        grain = self.rng.normal(0, 2.2, (self.H, self.W, 1)).astype(np.float32)
-        fade = ease(t / 0.6) * (1 - ease((t - TOTAL + 0.8) / 0.8))
-        out = np.clip((out + grain) * fade, 0, 255).astype(np.uint8)
-        return out
+            g = np.exp(-(((x - self.W * 0.5) / (self.W * 0.55)) ** 2 + ((y - self.H * 0.42) / (self.H * 0.6)) ** 2))
+            self._light = g[..., None] * np.array([0.035, 0.035, 0.045], np.float32)
+        return self._light
 
-    _vig = None
-    _light = None
-
-    def vignette(self):
-        if self._vig is None:
-            y, x = np.mgrid[0:self.H, 0:self.W].astype(np.float32)
-            r = np.hypot((x - self.W / 2) / (self.W / 2), (y - self.H / 2) / (self.H / 2))
-            self._vig = (1 - 0.55 * np.clip(r - 0.35, 0, 1) ** 1.5)[..., None]
-        return self._vig
-
-    # ----- type -----
-    def text(self, d, xy, s, size, path=SERIF, fill=INK, alpha=1.0, anchor="mm", spacing=None):
-        if alpha <= 0.01:
-            return
-        f = font(path, max(8, int(size * self.s)))
-        x, y = xy
-        d.text((x * self.W, y * self.H), s, font=f, fill=fill + (int(255 * clamp(alpha)),), anchor=anchor)
-
-    def scrim(self, d, y, alpha):
-        if alpha <= 0.01:
-            return
-        h = 0.11 * self.H
-        for i in range(24):
-            k = 1 - abs(i - 11.5) / 12
-            yy = y * self.H - h / 2 + i * h / 24
-            d.rectangle((0, yy, self.W, yy + h / 24 + 1), fill=CANVAS + (int(200 * alpha * k),))
-
-    def typed(self, s, t, start, cps=22):
-        n = int(clamp((t - start) * cps, 0, len(s)))
-        return s[:n], n < len(s) and t >= start
-
-    def chip(self, d, cx, cy, label, alpha, color=SAGE):
-        if alpha <= 0.01:
-            return
-        f = font(SANS, int(22 * self.s))
-        w = d.textlength(label, font=f) + 34 * self.s
-        h = 40 * self.s
-        x, y = cx * self.W, cy * self.H
-        a = int(255 * alpha)
-        d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=h / 2,
-                            fill=(36, 48, 41, int(a * 0.9)), outline=color + (a,), width=2)
-        d.text((x, y), label, font=f, fill=color + (a,), anchor="mm")
-
-    def card(self, d, box, alpha, radius=22):
-        if alpha <= 0.01:
-            return
-        x0, y0, x1, y1 = (box[0] * self.W, box[1] * self.H, box[2] * self.W, box[3] * self.H)
-        a = int(255 * alpha)
-        d.rounded_rectangle((x0, y0, x1, y1), radius=radius * self.s, fill=SURFACE + (int(a * 0.98),),
-                            outline=LINE + (a,), width=2)
+    def v(self, landscape, portrait):
+        return portrait if self.vertical else landscape
 
     # ----- scenes -----
-    def s_open(self, t, field, d, ov):
-        flick = 0.035 + 0.02 * self.flow(t * 3)
-        field += self.render_field(flick * (self.seed > 0.4), MUTED, scroll=t * 4)
-        a = window(t, 0.5, 4.7, 0.7)
-        self.text(d, (0.5, 0.45), "You've explained this before.", 76, alpha=a)
-        b = window(t, 2.0, 4.7, 0.7)
-        self.text(d, (0.5, 0.56), "To your team. To your AI. To yourself, next week.", 32, SANS, MUTED, alpha=b)
+    # Every scene returns a camera: "push" scales the whole frame (a slow dolly in), "zoom" only the field.
+    def s_hook(self, t, fld, d, ov):
+        fld += self.field(0.05 + 0.05 * self.flow(t), DIM, scroll=t * 8)
+        tilt = -0.25 * (1 - expo_out(t / 1.2))
+        self.place(ov, self.hook_card(t), 0.5, self.v(0.57, 0.52), tilt=tilt, scale=self.v(1.0, 0.68))
+        self.type(d, (0.5, self.v(0.16, 0.24)), "Every morning, your AI starts from zero.", self.v(64, 58), SERIF)
+        return {"zoom": 1.0 + 0.02 * t, "push": 1.0 + 0.012 * t}
 
-    def s_wake(self, t, field, d, ov):
-        f = self.flow(t + 5, 1.2)
-        rise = ease(t / 2.2)
-        sweep = np.clip(1.4 - np.abs(self.gx - (t / 7.0) * 1.6 + 0.3) * 2.2, 0, 1)
-        inten = (0.12 + 0.75 * f ** 1.8 + 0.6 * sweep * f) * rise
-        _, key = self.cells(t * 6 + 40)
+    def hook_card(self, t):
+        u = self.u
+        base = self.card("terminal").copy()
+        d = ImageDraw.Draw(base)
+        lines = [("you  ›  what did we decide about the Globex export?", INK, -1, 70),
+                 ("claude  ›  I don't have any context on that.", RED, 0.25, 60),
+                 ("           Could you paste the thread again?", RED, 1.05, 60)]
+        y = 140 * u
+        for s, col, start, cps in lines:
+            n = len(s) if start < 0 else int(clamp((t - start) * cps, 0, len(s)))
+            d.text((56 * u, y), s[:n], font=font(MONO, 38 * u), fill=col + (255,), anchor="lm")
+            y += 80 * u
+        return base
+
+    MONTAGE = [("mail", -0.18, 0.45), ("chat", 0.16, -0.32), ("pr", -0.1, 0.22), ("term", 0.12, -0.42),
+               ("doc", -0.06, 0.3), ("cal", 0.0, -0.15)]
+
+    def s_montage(self, t, fld, d, ov):
+        i = min(5, int(t / BEAT))
+        lt = t - i * BEAT
+        f = self.flow(t + 3)
+        fld += self.field((0.06 + 0.25 * f ** 2) * (0.4 + 0.6 * i / 5), INK, scroll=50 + t * 30)
+        wide = 1.0 if not self.vertical else 0.25
+        for j in range(max(0, i - 2), i):
+            k = i - j
+            kind, x, tl = self.MONTAGE[j]
+            self.place(ov, self.card(kind), 0.5 + x * wide * 1.6, self.v(0.53, 0.5) - 0.05 * k, alpha=0.5 / k,
+                       tilt=tl * 1.3, scale=self.v(0.8, 0.6) - 0.05 * k, shadow=False)
+        kind, x, tl = self.MONTAGE[i]
+        p = back_out(lt / 0.3)
+        self.place(ov, self.card(kind), 0.5 + x * wide * 0.5 * (1 - p) + x * 0.15 * wide,
+                   self.v(0.56, 0.52) + 0.05 * (1 - p), tilt=tl * (1 - 0.6 * p), scale=self.v(0.9, 0.7) + 0.1 * p)
+        self.type(d, (0.5, self.v(0.1, 0.2)), "Your day is full of answers.", 64, SERIF)
+        return {"zoom": 1.02, "flash": 0.22 * max(0.0, 1 - lt / 0.1), "push": 1.0 + 0.01 * t}
+
+    def s_keep(self, t, fld, d, ov):
+        # The window's chrome falls away; the words stay and pour into the field.
+        p = ease(t / 0.45)
+        if p < 1:
+            self.place(ov, self.card("cal"), 0.5, self.v(0.56, 0.52), alpha=1 - p, tilt=-0.15 * (1 - p),
+                       scale=self.v(1.0, 0.8) + 0.12 * p, shadow=False)
+        self.type(d, (0.5, self.v(0.1, 0.2)), "Your day is full of answers.", 64, SERIF, alpha=1 - ease(t / 0.35))
+        f = self.flow(t + 6)
+        rise = 0.35 + 0.65 * ease(t / 0.5)
+        sweep = np.clip(1.5 - np.abs(self.gy - 1.2 + t * 0.8) * 3, 0, 1)
+        # Keep the band behind the words quiet so they read on a phone.
+        quiet = 1 - 0.88 * np.clip(1 - np.abs(self.gy - 0.5) / 0.14, 0, 1) * ease((t - 0.3) / 0.4)
+        inten = (0.15 + 0.85 * f ** 1.6 + 0.6 * sweep) * rise * quiet
+        _, key = self.window_cells(200 + t * 20)
         col = np.ones((self.gh, self.gw, 3), np.float32) * (np.array(INK) / 255)
-        col[key] = np.array(AMBER) / 255
-        inten = np.where(key, np.maximum(inten, 0.95 * rise), inten)
-        field += self.render_field(inten, col, scroll=t * 6 + 40)
-        self.scrim(d, 0.88, window(t, 1.2, 6.9, 0.6))
-        self.text(d, (0.5, 0.88), "Thousands of words cross your screen every day.", 34, SANS, INK,
-                  alpha=window(t, 1.2, 6.9, 0.6))
+        col[key] = np.array(MINT) / 255
+        fld += self.field(inten, col, scroll=200 + t * 20)
+        a = ease((t - 0.5) / 0.3)
+        self.type(d, (0.5, 0.455), "Taset keeps the words.", self.v(96, 84), SERIF, alpha=a)
+        self.type(d, (0.5, 0.55), self.v("Not screenshots. Not video. Just text, on your Mac.",
+                                         "No screenshots. Just text, on your Mac."), 44, SANS,
+                  alpha=ease((t - 0.9) / 0.35))
+        return {"zoom": 1.0 + 0.05 * t, "push": 1.0 + 0.01 * t}
 
-    def s_fade(self, t, field, d, ov):
-        f = self.flow(t + 12, 1.2)
-        thresh = ease(t / 3.6)
-        alive = np.clip((self.seed * 0.7 + f * 0.3 - thresh) * 6, 0, 1)
-        inten = (0.12 + 0.75 * f ** 1.8) * alive
-        # The dying cells fall a little.
-        shift = int(ease(t / 3.6) * 3)
-        inten = np.roll(inten, shift, axis=0)
-        field += self.render_field(inten, INK, scroll=12 * 6 + 40 + t * 6)
-        self.text(d, (0.5, 0.47), "By tomorrow, most of it is gone.", 58, alpha=window(t, 0.4, 3.0, 0.5))
-        self.text(d, (0.5, 0.47), "And your AI starts from zero.", 58, alpha=window(t, 3.0, 5.5, 0.5))
+    def s_reveal(self, t, fld, d, ov):
+        m = self.mask("Taset Neo", self.v(50, 32), 0.43, blur=0.6)
+        form = expo_out(t / 0.8)
+        f = self.flow(t + 9)
+        inten = (0.1 + 0.4 * f ** 2) * (1 - 0.75 * form) + m * form * (1.5 + 0.5 * f)
+        col = np.ones((self.gh, self.gw, 3), np.float32) * (np.array(DIM) / 255)
+        col = col * (1 - m[..., None]) + (np.array(MINT) / 255) * m[..., None]
+        fld += self.field(inten, col, scroll=300 + t * 4)
+        solid = self.fit(np.repeat(np.repeat(m * form, CELL, 0), CELL, 1)[..., None])
+        fld += solid * (np.array(MINT, np.float32) / 255) * 0.12
+        self.type(d, (0.5, 0.43), "Taset Neo", self.v(190, 120), SERIF, INK, alpha=ease((t - 0.4) / 0.4))
+        self.type(d, (0.5, 0.7), "Memory for you and your AI agents.", self.v(56, 50), SANS,
+                  alpha=ease((t - 0.7) / 0.35))
+        return {"zoom": 1.06 - 0.06 * expo_out(t / 1.2), "flash": 0.55 * max(0.0, 1 - t / 0.25),
+                "push": 1.0 + 0.018 * t}
 
-    def s_name(self, t, field, d, ov):
-        m = self.mask("Taset", 170 if not self.vertical else 150, 0.42, blur=0.35)
-        f = self.flow(t + 30, 0.8)
-        form = ease_out((t - 0.4) / 2.4)
-        noise = (0.05 + 0.18 * f ** 2) * (1 - form * 0.7)
-        inten = noise + m * form * (1.6 + 0.4 * f)
-        col = np.ones((self.gh, self.gw, 3), np.float32) * (np.array(INK) / 255)
-        col = col * (1 - m[..., None] * form) + (np.array(SAGE) / 255) * (m[..., None] * form)
-        field += self.render_field(inten * ease(t / 0.8), col, scroll=200 + t * 3)
-        solid = np.repeat(np.repeat(m * form * ease(t / 0.8), CELL, 0), CELL, 1)[..., None]
-        field += solid * (np.array(SAGE, np.float32) / 255) * 0.13
-        self.text(d, (0.5, 0.70), "remembers your workday.", 54, alpha=window(t, 2.6, 6.5, 0.7))
-        self.text(d, (0.5, 0.78), "So you, and your AI agents, never start from zero.", 30, SANS, MUTED,
-                  alpha=window(t, 3.6, 6.5, 0.7))
+    TOKENS = [("Globex", 0.2, 0.42), ("500s", 0.8, 0.36), ("ship Friday", 0.27, 0.8), ("Tue 14:32", 0.76, 0.84)]
 
-    def s_ask(self, t, field, d, ov):
-        f = self.flow(t + 40, 0.7)
-        scroll = 400 + t * 2
-        _, key = self.cells(scroll)
-        found = ease((t - 3.2) / 1.0)
-        inten = 0.05 + 0.22 * f ** 2
-        inten = np.where(key, inten + found * 0.85, inten * (1 - 0.4 * found))
-        col = np.ones((self.gh, self.gw, 3), np.float32) * (np.array(MUTED) / 255)
-        col[key] = (np.array(MUTED) / 255) * (1 - found) + (np.array(SAGE) / 255) * found
-        field += self.render_field(inten * ease(t / 0.6), col, scroll=scroll)
-        # Threads from found words to the answer card.
-        thread = ease((t - 3.6) / 1.2) * (1 - ease((t - 9.0) / 0.8))
-        if thread > 0.01:
-            ys, xs = np.nonzero(key)
-            pick = np.linspace(0, len(xs) - 1, min(14, len(xs))).astype(int) if len(xs) else []
-            tx, ty = self.W / 2, self.H * (0.60 if not self.vertical else 0.56)
-            for i in pick:
-                x0, y0 = xs[i] * CELL + CELL / 2, ys[i] * CELL + CELL / 2
-                k = ease_out((t - 3.6 - (i % 5) * 0.08) / 1.0)
-                x1, y1 = x0 + (tx - x0) * k, y0 + (ty - y0) * k
-                d.line((x0, y0, x1, y1), fill=SAGE + (int(150 * thread),), width=2)
-                d.ellipse((x1 - 4, y1 - 4, x1 + 4, y1 + 4), fill=SAGE + (int(230 * thread),))
-        # Question bar.
-        qa = window(t, 0.3, 9.6, 0.5)
-        top = 0.30 if not self.vertical else 0.34
-        self.card(d, (0.18 if not self.vertical else 0.06, top - 0.05, 0.82 if not self.vertical else 0.94,
-                      top + 0.05), qa, radius=40)
-        q = "What did we decide about the Globex export?"
-        shown, typing = self.typed(q, t, 0.8, cps=26)
-        caret = "|" if typing or (int(t * 2) % 2 == 0 and t < 3.0) else ""
-        self.text(d, (0.5, top), shown + caret, 36, SANS, INK, alpha=qa)
-        # Answer card.
-        aa = window(t, 4.6, 9.6, 0.6)
-        cy = 0.60 if not self.vertical else 0.56
-        self.card(d, (0.24 if not self.vertical else 0.08, cy - 0.11, 0.76 if not self.vertical else 0.92,
-                      cy + 0.11), aa)
-        self.text(d, (0.5, cy - 0.035), "Batch rows in 500s, ship Friday.", 48, SERIF, INK, alpha=aa)
-        ca = window(t, 5.6, 9.6, 0.5)
-        dx = 0.12 if not self.vertical else 0.2
-        self.chip(d, 0.5 - dx, cy + 0.055, "Tue 14:32 · Gmail", ca)
-        self.chip(d, 0.5 + dx, cy + 0.055, "Wed 10:05 · Standup", ca)
-        self.text(d, (0.5, 0.88), "Ask in plain words. Every answer shows where it came from.", 30, SANS, MUTED,
-                  alpha=window(t, 6.0, 9.6, 0.6))
+    def s_ask(self, t, fld, d, ov):
+        f = self.flow(t + 12, 0.8)
+        scroll = 420 + t * 3
+        _, key = self.window_cells(scroll)
+        found = ease((t - 1.9) / 0.4)
+        inten = (0.05 + 0.2 * f ** 2) * (1 - 0.5 * found)
+        fld += self.field(inten, DIM, scroll=scroll)
+        top = self.v(0.2, 0.24)
+        qa = ease(t / 0.2)
+        x0, x1 = self.v((0.14, 0.86), (0.04, 0.96))
+        h = self.v(0.065, 0.032)
+        a = int(255 * qa)
+        d.rounded_rectangle((x0 * self.W, (top - h) * self.H, x1 * self.W, (top + h) * self.H), radius=60 * self.u,
+                            fill=WIN + (a,), outline=EDGE + (a,), width=2)
+        q = self.v("What did we decide about the Globex export?", "What did we decide on Globex?")
+        n = int(clamp((t - 0.2) * 32, 0, len(q)))
+        caret = "|" if t < 2.0 and (n < len(q) or int(t * 3) % 2 == 0) else ""
+        self.type(d, (x0 + 0.03, top), q[:n] + caret, 46, SANS, alpha=qa, anchor="lm")
+        cy = self.v(0.6, 0.56)
+        # Sources light up around the frame, then pull into the answer.
+        for k, (word, wx, wy) in enumerate(self.TOKENS):
+            if self.vertical:
+                wx = 0.5 + (wx - 0.5) * 0.9
+            appear = ease((t - 1.9 - k * 0.08) / 0.2)
+            pull = clamp((t - 2.6 - k * 0.04) / 0.35) ** 3  # ease-in: snaps into the card
+            if appear <= 0 or pull >= 0.98:
+                continue
+            bx = wx + (0.5 - wx) * pull
+            by = wy + (cy - wy) * pull
+            self.glow(ov, bx, by, 90 * self.u, 36 * self.u, AMBER, 0.18 * appear * (1 - pull))
+            self.type(d, (bx, by), word, self.v(40, 36) * (1 - 0.4 * pull), MONO, AMBER, alpha=appear * (1 - pull))
+        if t > 2.95:
+            p = back_out((t - 2.95) / 0.45)
+            w, hh = self.v((0.62, 0.13), (0.92, 0.075))
+            s = 0.92 + 0.08 * p
+            a = int(255 * clamp((t - 2.95) / 0.15))
+            self.glow(ov, 0.5, cy, w * self.W * 0.75, hh * self.H * 3.0, AMBER, 0.22 * a / 255)
+            d.rounded_rectangle(((0.5 - w / 2 * s) * self.W, (cy - hh * s) * self.H, (0.5 + w / 2 * s) * self.W,
+                                 (cy + hh * s) * self.H), radius=28 * self.u, fill=WIN + (a,),
+                                outline=AMBER + (int(a * 0.7),), width=2)
+            self.type(d, (0.5, cy - self.v(0.035, 0.02)), "Batch rows in 500s, ship Friday.", self.v(66, 56), SERIF,
+                      alpha=a / 255)
+            ca = ease((t - 3.35) / 0.3)
+            dx = self.v(0.13, 0.22)
+            self.pill(d, 0.5 - dx, cy + self.v(0.06, 0.035), "Tue 14:32 · Mail", ca, AMBER, 30)
+            self.pill(d, 0.5 + dx, cy + self.v(0.06, 0.035), "Wed 10:05 · Standup", ca, AMBER, 30)
+        self.type(d, (0.5, self.v(0.88, 0.8)), self.v("Ask in plain words. Every answer shows its source.",
+                                                       "Every answer shows its source."), 46, SANS,
+                  alpha=ease((t - 3.6) / 0.35))
+        return {"zoom": 1.0 + 0.015 * t, "push": 1.0 + 0.012 * t}
 
-    def s_agents(self, t, field, d, ov):
-        f = self.flow(t + 52, 0.7)
-        field += self.render_field((0.04 + 0.16 * f ** 2) * ease(t / 0.6), MUTED, scroll=600 + t * 2)
-        self.text(d, (0.5, 0.2), "Your AI agents can ask it too.", 56, alpha=window(t, 0.2, 5.9, 0.6))
-        a = window(t, 0.7, 5.9, 0.5)
-        x0, x1 = (0.2, 0.8) if not self.vertical else (0.06, 0.94)
-        self.card(d, (x0, 0.33, x1, 0.74), a, radius=18)
-        m = 0.03 if not self.vertical else 0.04
-        lines = [
-            (1.0, "you  ›  why did the export test fail yesterday?", INK),
-            (2.4, "claude  ›  checking Taset memory …", MUTED),
-            (3.1, "ERR_EXPORT_TIMEOUT on job 8812, Tue 14:32.", INK),
-            (3.6, "You batched rows in 500s; the retry is still open.", INK),
-        ]
-        for i, (start, s, col) in enumerate(lines):
-            shown, _ = self.typed(s, t, start, cps=48 if i else 30)
-            self.text(d, (x0 + m, 0.40 + i * 0.075), shown, 28, MONO, col, alpha=a * (t > start), anchor="lm")
-        self.chip(d, 0.5, 0.80, "Claude Code  ·  Codex  ·  any MCP agent", window(t, 4.2, 5.9, 0.5))
+    def s_agents(self, t, fld, d, ov):
+        f = self.flow(t + 20, 0.8)
+        fld += self.field(0.04 + 0.14 * f ** 2, DIM, scroll=600 + t * 3)
+        self.type(d, (0.5, self.v(0.13, 0.24)), self.v("Now your AI agents remember too.", "Your AI agents remember too."),
+                  self.v(66, 60), SERIF, alpha=ease(t / 0.25))
+        u = self.u
+        img = self.card("terminal").copy()
+        dd = ImageDraw.Draw(img)
+        sz = 36 * u
+        x = 56 * u
+        ind = "           "
+        self.typed(dd, x, 130 * u, [("you  ›  why did the export test fail yesterday?", INK)], t, 0.2, 48, sz)
+        self.typed(dd, x, 218 * u, [("claude  ›  ", MUTED), ("● taset", MINT), (".context_search", MINT),
+                                    ('("export test failed")', MUTED), ("  2 sources", DIM)], t, 1.3, 90, sz)
+        self.typed(dd, x, 306 * u, [(ind, INK), ("ERR_EXPORT_TIMEOUT", RED), (" on job 8812, ", INK),
+                                    ("Tue 14:32", AMBER), (".", INK)], t, 1.85, 80, sz)
+        self.typed(dd, x, 394 * u, [(ind, INK), ("You batched rows in ", INK), ("500s", MINT),
+                                    (". The retry is still open.", INK)], t, 2.35, 80, sz)
+        p = expo_out(t / 0.7)
+        self.place(ov, img, 0.5, self.v(0.52, 0.5), tilt=0.3 * (1 - p) - 0.04, scale=self.v(0.94, 0.66) + 0.06 * p)
+        pa = ease((t - 3.2) / 0.3)
+        self.glow(ov, 0.5, self.v(0.87, 0.72), 520 * u, 90 * u, MINT, 0.3 * pa)
+        self.pill(d, 0.5, self.v(0.87, 0.72), "Claude Code  ·  Codex  ·  any MCP agent", pa, MINT, self.v(36, 34))
+        return {"zoom": 1.0 + 0.01 * t, "push": 1.0 + 0.016 * t}
 
-    def s_trust(self, t, field, d, ov):
-        f = self.flow(t + 60, 0.6)
+    def s_trust(self, t, fld, d, ov):
+        words = ["Text only.", "Stays on your Mac.", "Open source. Free."]
+        i = min(2, int(t / 1.0))
+        lt = t - i
+        f = self.flow(t + 30)
         r = np.hypot((self.gx - 0.5) * self.gw / self.gh, self.gy - 0.5)
-        shrink = 0.9 - 0.75 * ease(t / 2.0)
-        inten = (0.2 + 0.7 * f ** 1.5) * np.clip((shrink - r) * 8, 0, 1) * ease(t / 0.4)
-        field += self.render_field(inten, SAGE, scroll=700 + t * 2)
-        rows = ["Text only. No screenshots, no video.", "Stays on your Mac. No account.", "Open source. Free."]
-        for i, s in enumerate(rows):
-            self.text(d, (0.5, 0.36 + i * 0.12), s, 50, alpha=window(t, 1.2 + i * 0.9, 5.4, 0.5))
+        # One motif across the three beats: a ring of words that gathers in, then opens out.
+        radius = (0.2, 0.3, 0.42)[i] + 0.025 * lt
+        ring = np.clip(1 - np.abs(r - radius) / 0.05, 0, 1)
+        inten = 0.04 + (0.25 + 0.85 * f ** 1.5) * ring
+        fld += self.field(inten, MINT, scroll=700 + t * 10)
+        p = back_out(lt / 0.3)
+        self.type(d, (0.5, 0.5), words[i], self.v(136, 100) * (0.94 + 0.06 * p), SERIF)
+        return {"flash": 0.2 * max(0.0, 1 - lt / 0.1), "push": 1.0 + 0.02 * lt}
 
-    def s_end(self, t, field, d, ov):
-        f = self.flow(t + 70, 0.5)
-        field += self.render_field((0.03 + 0.1 * f ** 2) * ease(t / 1.0), MUTED, scroll=800 + t)
-        a = ease((t - 0.3) / 1.0)
-        self.text(d, (0.5, 0.42), "Taset Neo", 120, alpha=a)
-        w = 0.07 * ease((t - 0.8) / 0.8)
-        y = 0.51 * self.H
-        d.line((self.W * (0.5 - w), y, self.W * (0.5 + w), y), fill=SAGE + (int(255 * a),), width=3)
-        self.text(d, (0.5, 0.58), "Your workday, remembered.", 40, SANS, MUTED, alpha=ease((t - 1.2) / 0.8))
-        self.text(d, (0.5, 0.70), "taset.up.railway.app", 34, MONO, SAGE, alpha=ease((t - 1.9) / 0.8))
-        self.text(d, (0.5, 0.76), "Free for Mac  ·  open source on GitHub", 26, SANS, MUTED,
-                  alpha=ease((t - 2.3) / 0.8))
-
-
-def scene_at(t):
-    acc = 0.0
-    for name, dur in SCENES:
-        if t < acc + dur:
-            return name, t - acc
-        acc += dur
-    return SCENES[-1][0], SCENES[-1][1] - 1e-3
+    def s_end(self, t, fld, d, ov):
+        f = self.flow(t + 40, 0.5)
+        fld += self.field((0.03 + 0.1 * f ** 2) * ease(t / 0.6), DIM, scroll=800 + t * 2)
+        p = back_out(t / 0.5)
+        self.type(d, (0.5, 0.4), "Taset Neo", self.v(150, 130) * (0.95 + 0.05 * p), SERIF, alpha=ease(t / 0.2))
+        w = 0.08 * expo_out((t - 0.3) / 0.6)
+        y = self.v(0.5, 0.46) * self.H
+        d.line((self.W * (0.5 - w), y, self.W * (0.5 + w), y), fill=MINT + (255,), width=4)
+        self.type(d, (0.5, self.v(0.58, 0.52)), "Memory for you and your AI agents.", self.v(50, 44), SANS,
+                  alpha=ease((t - 0.5) / 0.4))
+        self.type(d, (0.5, self.v(0.71, 0.62)), REPO, self.v(48, 38), MONO, MINT, alpha=ease((t - 0.8) / 0.4))
+        self.type(d, (0.5, self.v(0.79, 0.67)), "Free download for Mac  ·  Open source", 36, SANS, (212, 212, 216),
+                  alpha=ease((t - 1.3) / 0.4))
+        return {"push": 1.0 + 0.008 * t}
 
 
-def scene_start(name):
-    acc = 0.0
-    for n, dur in SCENES:
-        if n == name:
-            return acc
-        acc += dur
-    raise KeyError(name)
+CARDS = {
+    "mail": ("Mail — Re: Globex export timeout", [
+        ("h", "Re: Globex export timeout"), ("m", "Maya Chen · Tue 14:32"),
+        ("b", "Batch rows in 500s and ship Friday."), ("b", "I'll watch the retries overnight.")]),
+    "chat": ("#billing", [
+        ("b", "Priya: standup moved to 11"), ("b", "Sam: migration blocked on review"),
+        ("a", "You: I'll take the retry logic"), ("m", "3 replies")]),
+    "pr": ("Pull request #412 · Batch export rows", [
+        ("h", "Batch export rows"), ("c", "+ for chunk in batched(rows, 500):"), ("c", "+     write(chunk)"),
+        ("e", "1 check failed · test_export_timeout")]),
+    "term": ("Terminal — billing", [
+        ("c", "$ pytest -q tests/test_export.py"), ("e", "ERR_EXPORT_TIMEOUT at 14:32 (job 8812)"),
+        ("c", "1 failed, 211 passed in 9.8s"), ("g", "$ git commit -m \"Batch export rows\"")]),
+    "doc": ("Notes — Product sync", [
+        ("h", "Product sync"), ("b", "Customers want weekly digests."),
+        ("a", "Decision: weekly, starting next sprint."), ("m", "Owner: you")]),
+    "cal": ("Calendar — Wednesday", [
+        ("h", "Wednesday"), ("b", "10:05  Standup"), ("b", "11:00  Design review (moved)"),
+        ("b", "16:00  Coffee chat")]),
+    "terminal": ("claude — ~/billing", []),
+}
 
 
-# ---------- sound ----------
+# ---------- score ----------
+
+def lowpass(x, fc, order=2):
+    """Gentle low-pass in the frequency domain (whole-signal, so no filter state to manage)."""
+    X = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(x.shape[0], 1 / SR)
+    g = 1 / np.sqrt(1 + (f / fc) ** (2 * order))
+    return np.fft.irfft(X * (g[:, None] if x.ndim == 2 else g), n=x.shape[0], axis=0).astype(np.float32)
+
+
+def bandnoise(rng, m, lo, hi):
+    x = rng.normal(0, 1, m)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(m, 1 / SR)
+    X[(f < lo) | (f > hi)] = 0
+    y = np.fft.irfft(X, n=m)
+    return (y / (np.abs(y).max() + 1e-9)).astype(np.float32)
+
 
 def score():
     n = int(TOTAL * SR)
     t = np.arange(n) / SR
-    out = np.zeros((n, 2), np.float32)
+    drums = np.zeros((n, 2), np.float32)
+    music = np.zeros((n, 2), np.float32)
+    fx = np.zeros((n, 2), np.float32)
+    rng = np.random.default_rng(3)
+    kicks = []
 
-    def env(start, attack, hold, release):
-        e = np.clip((t - start) / attack, 0, 1)
-        e *= 1 - np.clip((t - start - attack - hold) / release, 0, 1)
-        return e ** 2
+    def add(bus, sig, at, gain=1.0, pan=0.0):
+        a = int(at * SR)
+        if a >= n or a < 0:
+            return
+        sig = sig[: n - a] * gain
+        bus[a:a + len(sig), 0] += sig * (1 - pan) * 0.7
+        bus[a:a + len(sig), 1] += sig * (1 + pan) * 0.7
 
-    def note(freq, start, dur, amp, pan=0.0, attack=1.5, bright=0.25):
-        e = env(start, attack, max(0.0, dur - attack), 2.5)
-        w = np.sin(2 * np.pi * freq * t) + bright * np.sin(2 * np.pi * freq * 2.003 * t) \
-            + 0.5 * bright * np.sin(2 * np.pi * freq * 3.01 * t)
-        w *= 1 + 0.08 * np.sin(2 * np.pi * 0.2 * t + freq)
-        out[:, 0] += (w * e * amp * (1 - pan) * 0.5).astype(np.float32)
-        out[:, 1] += (w * e * amp * (1 + pan) * 0.5).astype(np.float32)
+    def kick(at, gain=1.0):
+        kicks.append((at, gain))
+        d = np.arange(int(0.5 * SR)) / SR
+        f = 48 + 120 * np.exp(-d * 30)
+        body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-d * 6.5)
+        click = rng.normal(0, 1, len(d)) * np.exp(-d * 400) * 0.25
+        add(drums, (np.tanh((body + click) * 1.6)).astype(np.float32), at, gain)
+
+    def hat(at, gain=1.0, length=0.05, pan=0.0):
+        m = int(length * SR)
+        x = bandnoise(rng, m, 6000, 14000)
+        add(drums, x * np.exp(-np.arange(m) / (0.01 * SR)), at, gain, pan)
+
+    def shaker(at, gain=1.0, pan=0.0):
+        m = int(0.09 * SR)
+        x = bandnoise(rng, m, 3500, 9000)
+        env = np.sin(np.linspace(0, np.pi, m)) ** 2
+        add(drums, x * env, at, gain, pan)
+
+    def pad(freq, at, dur, gain, attack=0.3, release=0.8, bright=0.25):
+        m = int((dur + release) * SR)
+        d = np.arange(m) / SR
+        env = np.clip(d / attack, 0, 1) * np.where(d < dur, 1.0, np.exp(-(d - dur) / (release / 4)))
+        w = np.zeros(m)
+        for det, g in ((-0.006, 0.5), (0.0, 1.0), (0.007, 0.5)):  # detuned voices = width and warmth
+            ff = freq * (1 + det)
+            w += g * (np.sin(2 * np.pi * ff * d) + bright * np.sin(4 * np.pi * ff * d)
+                      + bright * 0.4 * np.sin(6 * np.pi * ff * d))
+        sig = (w * env / 2).astype(np.float32)
+        a = int(at * SR)
+        if a >= n:
+            return
+        sig = sig[: n - a] * gain
+        music[a:a + len(sig), 0] += sig * (0.6 + 0.4 * np.sin(d[: len(sig)] * 0.7))
+        music[a:a + len(sig), 1] += sig * (0.6 + 0.4 * np.cos(d[: len(sig)] * 0.7))
+
+    def bell(freq, at, gain, pan=0.0, decay=1.2):
+        m = int(decay * SR)
+        d = np.arange(m) / SR
+        w = np.sin(2 * np.pi * freq * d) + 0.35 * np.sin(2 * np.pi * freq * 2.76 * d) * np.exp(-d * 6)
+        add(music, (w * np.exp(-d * 4 / decay) * np.clip(d / 0.003, 0, 1)).astype(np.float32), at, gain, pan)
+
+    def sub(freq, at, dur, gain):
+        m = int(dur * SR)
+        d = np.arange(m) / SR
+        add(music, (np.sin(2 * np.pi * freq * d) * np.exp(-d * 2.2 / dur) * np.clip(d / 0.01, 0, 1))
+            .astype(np.float32), at, gain)
+
+    def whoosh(at, gain=1.0, length=0.22, pan=0.0):
+        m = int(length * SR)
+        x = bandnoise(rng, m, 400, 5000)
+        env = np.clip(np.arange(m) / (m * 0.75), 0, 1) ** 2 * np.clip((m - np.arange(m)) / (m * 0.25), 0, 1)
+        add(fx, x * env, at - length * 0.75, gain, pan)
+
+    def key(at, gain):
+        m = int(0.035 * SR)
+        x = rng.normal(0, 1, m)
+        k = int(rng.integers(14, 34))
+        x = np.convolve(x, np.ones(k) / k, "same") * 3
+        body = np.sin(2 * np.pi * rng.uniform(120, 260) * np.arange(m) / SR) * rng.uniform(0.2, 0.6)
+        env = np.exp(-np.arange(m) / (rng.uniform(0.003, 0.007) * SR))
+        add(fx, ((x + body) * env).astype(np.float32), at, gain, rng.uniform(-0.25, 0.25))
 
     def hz(m):
         return 440 * 2 ** ((m - 69) / 12)
 
-    s = scene_start
-    # Pad: quiet and open at first, warmer when the name forms.
-    chords = [
-        (0.0, 12.0, [50, 57, 64, 69], 0.035),         # D sus
-        (s("fade"), 5.5, [46, 53, 62, 65], 0.03),     # Bb add9 (the fade)
-        (s("name"), 16.0, [50, 57, 62, 66, 73], 0.045),  # D maj9
-        (s("ask") + 9.0, 8.0, [47, 54, 62, 66, 71], 0.04),  # Bm9
-        (s("trust"), 12.0, [43, 50, 59, 62, 66], 0.045),  # G maj7 to the end
-    ]
-    for start, dur, notes, amp in chords:
-        for i, m in enumerate(notes):
-            note(hz(m), start, dur, amp, pan=(i / max(1, len(notes) - 1) - 0.5) * 0.6, attack=2.0)
-    # Sub swell into the name, and a lift at the end.
-    for start, dur, base in ((s("name") - 1.5, 4.0, 38), (s("end") - 0.8, 5.0, 31)):
-        note(hz(base), start, dur, 0.09, attack=1.8, bright=0.05)
-    # Bells: name, answer, chips, end.
-    for when, m in ((s("name") + 1.2, 81), (s("name") + 1.6, 86), (s("ask") + 4.6, 78), (s("ask") + 5.6, 85),
-                    (s("ask") + 5.75, 90), (s("end") + 0.4, 74), (s("end") + 0.9, 81)):
-        e = np.where(t >= when, np.exp(-(t - when) * 2.2), 0)
-        b = (np.sin(2 * np.pi * hz(m) * t) + 0.3 * np.sin(2 * np.pi * hz(m) * 2.76 * t)) * e * 0.06
-        out += np.stack([b * 0.9, b * 1.1], 1).astype(np.float32)
-    # Air: filtered noise swells at the fade and the name.
-    rng = np.random.default_rng(3)
-    noise = rng.normal(0, 1, n).astype(np.float32)
-    k = 400
-    noise = np.convolve(noise, np.ones(k) / k, mode="same") * 6
-    for start, dur in ((s("fade") + 0.3, 3.5), (s("name") - 1.0, 2.0)):
-        e = np.clip((t - start) / dur, 0, 1) ** 2 * (1 - np.clip((t - start - dur) / 0.6, 0, 1))
-        out += np.stack([noise * e * 0.05] * 2, 1)
-    # Key ticks while text is typed.
-    def ticks(start, count, cps):
+    s = start_of
+    # Hook: one low hit, a quiet pad, then a muted "no" thud when Claude admits it has nothing.
+    kick(0.0, 0.9)
+    for m in (50, 57, 62, 64):
+        pad(hz(m), 0.0, s("montage") - 0.2, 0.05, attack=0.6)
+    sub(hz(31), 1.0, 0.5, 0.35)
+    bell(hz(63), 1.0, 0.035, decay=0.6)
+    # Montage: four on the floor, shaker on the offbeat, a whoosh into every window.
+    for b in range(int(s("montage") / BEAT), int(s("reveal") / BEAT)):
+        kick(b * BEAT, 0.85)
+        shaker(b * BEAT + BEAT / 2, 0.16, 0.25)
+        hat(b * BEAT + BEAT * 0.75, 0.05, pan=-0.3)
+    for b in range(6):
+        whoosh(s("montage") + b * BEAT, 0.08, pan=(-0.4 if b % 2 == 0 else 0.4))
+        bell(hz(74 + (0, 2, 4, 7, 9, 7)[b]), s("montage") + b * BEAT, 0.035, -0.2, 0.5)
+    for m in (47, 54, 62, 66):
+        pad(hz(m), s("montage"), s("keep") - s("montage"), 0.04, attack=0.05)
+    # Riser into the reveal.
+    m = int((s("reveal") - s("keep")) * SR)
+    ramp = np.linspace(0, 1, m) ** 2.5
+    rise = bandnoise(rng, m, 1500, 12000) * ramp * 0.28
+    add(fx, rise, s("keep"))
+    for i, mm in enumerate((62, 66, 69, 73, 74, 78, 81, 85)):
+        bell(hz(mm), s("keep") + 0.5 + i * BEAT / 2.5, 0.025 + 0.004 * i, decay=0.4)
+    # Drop: a deep hit, an air burst and a wide open chord.
+    kick(s("reveal"), 1.5)
+    sub(hz(26), s("reveal"), 1.6, 0.65)
+    air = bandnoise(rng, int(0.6 * SR), 3000, 16000)
+    add(fx, air * np.exp(-np.arange(len(air)) / (0.12 * SR)), s("reveal"), 0.25)
+    for mm in (38, 50, 57, 62, 66, 69, 73):
+        pad(hz(mm), s("reveal"), s("ask") - s("reveal"), 0.055, attack=0.02, release=1.0, bright=0.3)
+    for mm, dt in ((81, 0.0), (86, 0.25), (90, 0.5)):
+        bell(hz(mm), s("reveal") + dt, 0.05, 0.15)
+    # Groove under ask and agents.
+    g0, g1 = s("ask"), s("trust")
+    for b in range(int(g0 / BEAT), int(g1 / BEAT)):
+        if b % 2 == 0:
+            kick(b * BEAT, 0.75)
+        shaker(b * BEAT + BEAT / 2 + 0.012, 0.1, -0.25)
+        hat(b * BEAT, 0.03, 0.03, 0.3)
+    progression = [(g0, (47, 54, 62, 66)), (g0 + 2.0, (43, 50, 59, 62)), (s("agents"), (50, 57, 62, 66)),
+                   (s("agents") + 2.5, (45, 52, 61, 64))]
+    for k, (start, chord) in enumerate(progression):
+        end = progression[k + 1][0] if k + 1 < len(progression) else g1
+        for mm in chord:
+            pad(hz(mm), start, end - start, 0.045, attack=0.25, release=0.5)
+        sub(hz(chord[0] - 12), start, end - start, 0.18)
+    # Bassline: a soft eighth-note pulse on the chord roots, ducked by the kick.
+    def bass(freq, at, gain):
+        m = int(0.24 * SR)
+        d = np.arange(m) / SR
+        w = np.sin(2 * np.pi * freq * d) + 0.3 * np.sin(4 * np.pi * freq * d)
+        add(music, (w * np.exp(-d * 9) * np.clip(d / 0.006, 0, 1)).astype(np.float32), at, gain)
+    roots = [(s("montage"), s("keep"), 35)] + [(st, (progression[k + 1][0] if k + 1 < len(progression) else g1),
+                                                 ch[0] - 12) for k, (st, ch) in enumerate(progression)]
+    for st, en, root in roots:
+        b0 = st
+        i = 0
+        while b0 < en - 1e-6:
+            bass(hz(root + (12 if i % 4 == 3 else 0)), b0 + BEAT / 2 * 0 , 0.16 if i % 2 else 0.1)
+            b0 += BEAT / 2
+            i += 1
+    # Answers: bells.
+    for at, mm in ((s("ask") + 2.95, 81), (s("ask") + 3.1, 88), (s("agents") + 1.85, 83), (s("agents") + 2.0, 90)):
+        bell(hz(mm), at, 0.06, 0.2)
+    for k in range(4):
+        whoosh(s("ask") + 2.6 + k * 0.04 + 0.4, 0.03, 0.4)
+    # Soft keys, uneven like a person.
+    for start, count, cps in ((s("ask") + 0.2, 43, 32), (s("agents") + 0.2, 47, 48)):
+        tt = start
         for i in range(count):
-            when = start + i / cps + rng.uniform(-0.01, 0.01)
-            a = int(when * SR)
-            L = int(0.025 * SR)
-            if a + L >= n:
-                continue
-            click = rng.normal(0, 1, L) * np.exp(-np.arange(L) / (0.004 * SR))
-            click = np.convolve(click, np.ones(6) / 6, mode="same") * 0.05
-            out[a:a + L, 0] += click
-            out[a:a + L, 1] += click * 0.8
-    ticks(s("ask") + 0.8, len("What did we decide about the Globex export?"), 26)
-    ticks(s("agents") + 1.0, len("why did the export test fail yesterday?"), 30)
-    # Simple room: two delays.
-    for delay, g in ((0.11, 0.25), (0.23, 0.15)):
+            key(tt, 0.06 * rng.uniform(0.5, 1.0))
+            tt += (1 / cps) * rng.uniform(0.6, 1.5)
+    # Trust: three hits.
+    for i in range(3):
+        kick(s("trust") + i, 1.0)
+        whoosh(s("trust") + i, 0.06)
+        bell(hz((62, 66, 69)[i]), s("trust") + i, 0.05, decay=0.8)
+        sub(hz((38, 42, 45)[i]), s("trust") + i, 0.9, 0.3)
+    # End: open chord and a last bell.
+    kick(s("end"), 1.1)
+    for mm in (43, 50, 57, 62, 66, 71):
+        pad(hz(mm), s("end"), 3.0, 0.055, attack=0.05, release=1.6)
+    bell(hz(86), s("end") + 0.3, 0.05, decay=2.0)
+    # Side-chain: the music ducks under every kick, so the track breathes.
+    duck = np.ones(n, np.float32)
+    for at, g in kicks:
+        a = int(at * SR)
+        m2 = min(n - a, int(0.4 * SR))
+        if m2 > 0:
+            duck[a:a + m2] = np.minimum(duck[a:a + m2], 1 - 0.55 * min(1, g) * np.exp(-np.arange(m2) / (0.09 * SR)))
+    music = lowpass(music, 5500) * duck[:, None]
+    fx = lowpass(fx, 9000)
+    out = drums * 0.95 + music + fx
+    room = np.zeros_like(out)
+    for delay, g in ((0.031, 0.25), (0.067, 0.18), (0.113, 0.12), (0.19, 0.08), (0.29, 0.05)):
         dsm = int(delay * SR)
-        out[dsm:] += out[:-dsm][:, ::-1] * g
-    fade = np.clip(t / 0.5, 0, 1) * np.clip((TOTAL - t) / 1.5, 0, 1)
-    out *= fade[:, None]
-    out /= max(1e-6, np.abs(out).max()) / 0.8
-    return out
+        room[dsm:] += out[:-dsm][:, ::-1] * g
+    out = out + lowpass(room, 3500)
+    out = np.tanh(out * 1.5)
+    out *= np.clip((TOTAL - t) / 0.8, 0, 1)[:, None]
+    return out / max(1e-6, np.abs(out).max()) * 0.89
 
 
 def write_wav(path, audio):
@@ -518,35 +848,40 @@ def write_wav(path, audio):
         w.writeframes(data.tobytes())
 
 
-# ---------- main ----------
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="taset-launch.mp4")
     p.add_argument("--frame", type=float)
     p.add_argument("--png")
+    p.add_argument("--sheet")
     p.add_argument("--vertical", action="store_true")
-    p.add_argument("--start", type=float, default=0.0)
-    p.add_argument("--end", type=float, default=TOTAL)
     args = p.parse_args()
     film = Film(args.vertical)
     if args.frame is not None:
         Image.fromarray(film.frame(args.frame)).save(args.png or "still.png")
         return
+    if args.sheet:
+        times = [2.6, 3.7, 4.8, 6.4, 9.2, 13.6, 14.9, 16.5, 19.8, 23.0, 24.6, 27.5]
+        cols = 3
+        tw, th = film.W // 3, film.H // 3
+        sheet = Image.new("RGB", (tw * cols, th * math.ceil(len(times) / cols)))
+        for i, tt in enumerate(times):
+            sheet.paste(Image.fromarray(film.frame(tt)).resize((tw, th)), ((i % cols) * tw, (i // cols) * th))
+        sheet.save(args.sheet)
+        return
     import imageio_ffmpeg
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     out = Path(args.out)
     wav = out.with_suffix(".wav")
-    audio = score()
-    a0, a1 = int(args.start * SR), int(args.end * SR)
-    write_wav(wav, audio[a0:a1])
-    cmd = [ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{film.W}x{film.H}",
-           "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264", "-preset", "slow", "-crf", "17",
-           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)]
+    write_wav(wav, score())
+    cmd = [ff, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{film.W}x{film.H}", "-r",
+           str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264", "-preset", "slow", "-crf", "20",
+           "-tune", "film", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+           "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    frames = int((args.end - args.start) * FPS)
+    frames = int(TOTAL * FPS)
     for i in range(frames):
-        proc.stdin.write(film.frame(args.start + i / FPS).tobytes())
+        proc.stdin.write(film.frame(i / FPS).tobytes())
         if i % 60 == 0:
             print(f"{i}/{frames}", file=sys.stderr, flush=True)
     proc.stdin.close()
