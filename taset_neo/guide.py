@@ -55,8 +55,8 @@ TOPICS = {
     ),
     "connect": (
         "Connecting gives an agent the search tools. Terminal: `/connect` inside `taset`, or `taset connect "
-        "claude` / `taset connect codex`. Claude Code connects one project folder at a time, so run it in each "
-        "project folder where it should work. `taset connect claude --check` shows whether the connection is "
+        "claude` / `taset connect codex`. It works in every folder the agent is opened in; "
+        "start a new agent session afterwards. `taset connect claude --check` shows whether the connection is "
         "healthy without changing anything. App: the Connections page."
     ),
     "ask": (

@@ -285,8 +285,7 @@ def agents_step(ui, store, home, workspace, find=None, register=None):
     connected = []
     for client in found:
         title = connect.TITLES[client]
-        where = f" for this folder ({Path.cwd()})" if client == "claude" else ""
-        if ui.yes(f"  Connect {title}{where}?", default=True):
+        if ui.yes(f"  Connect {title}?", default=True):
             if connect_agent(ui, home, workspace, client, register):
                 connected.append(client)
     if connected:
@@ -304,7 +303,7 @@ def connect_agent(ui, home, workspace, client, register=None):
         return False
     ui.say("  " + ui.good("✓") + f" {connect.TITLES[client]}: {result['status']}.")
     if client == "claude":
-        ui.wrap("Claude Code connects one project folder at a time. In another project, run: taset connect claude", "    ")
+        ui.wrap("It works in every folder you open Claude Code in. Start a new Claude Code session to see it.", "    ")
     return True
 
 

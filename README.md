@@ -97,7 +97,7 @@ taset health                         # what is in memory, and whether recording 
 taset context "pricing we agreed"    # search, with citations
 taset timeline 2026-12-01            # one day, oldest first
 taset recap 2026-12-01               # decisions, commitments and open questions that day
-taset connect claude                 # give Claude Code access (run in your project folder)
+taset connect claude                 # give Claude Code access, in every folder
 taset connect codex                  # give Codex access
 taset doctor                         # check that everything works
 ```
@@ -107,7 +107,7 @@ taset doctor                         # check that everything works
 Taset does not push anything to an agent. Connecting adds a small set of tools and a short instruction: when
 you mention past work, search before answering. The agent then searches by the words in your question (and can
 narrow by date or by kind of source), reads the excerpts that match, and cites them. It is not tied to a folder
-or repository: Claude Code registers the connection per project folder, but the memory it searches is the same.
+or repository: once connected, the agent has it in every folder you open it in.
 An agent only ever sees sources you have shared with agents.
 
 The same connection carries a guide to Taset itself. Ask your agent "how do I turn recording on?", "why was
@@ -140,7 +140,7 @@ and report each result in plain words.
 4. Tell them to double-click **Install Taset Neo** in the window that opened. If macOS says it can't check the
    app, they go to System Settings → Privacy & Security → **Open Anyway**. That click is theirs; don't do it for
    them. Wait until they say it's installed (`/Applications/Taset Neo.app` exists).
-5. Connect yourself, from the project folder they work in:
+5. Connect yourself (this works in every folder, so where you run it doesn't matter):
    `"/Applications/Taset Neo.app/Contents/MacOS/taset-cli" connect claude` if you are Claude Code, or
    `... connect codex` if you are Codex. Then run the same command with `--check` and report `next_step`.
 6. Hand over: they open Taset Neo and follow its setup. It explains what is recorded, asks whether to record at
@@ -151,7 +151,7 @@ and report each result in plain words.
 3. Install it: `curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | sh`. It installs for this user only. If it reports that
    Python 3.11 or later is missing, tell the person how to install Python and stop. If `taset` is not found
    afterwards, use the path the installer printed (usually `~/.local/bin/taset`).
-4. Connect yourself, from the project folder the person works in: `taset connect claude` if you are Claude
+4. Connect yourself (this works in every folder): `taset connect claude` if you are Claude
    Code, `taset connect codex` if you are Codex. Then run the same command with `--check` and report
    `next_step`.
 5. Hand over. Do not run `taset`, `taset record` or `taset reset`, and do not answer Taset's questions:

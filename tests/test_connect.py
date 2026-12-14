@@ -57,6 +57,11 @@ class ConnectTests(unittest.TestCase):
         cmd = connect.register("claude", HOME, "w", show=True)["command"]
         self.assertIn(str(Path(HOME).resolve()), shlex.split(cmd))
 
+    def test_claude_is_connected_for_every_folder(self):
+        # A friend asked Claude in another folder and it had never heard of Taset: local scope was one folder only.
+        words = shlex.split(connect.register("claude", HOME, "w", show=True)["command"])
+        self.assertEqual(["--scope", "user"], words[3:5])
+
     def test_codex_structural_match_and_mismatch(self):
         args = ["-m", "taset_neo.cli", "--home", str(Path(HOME).resolve()),
                 "--workspace", "w", "mcp"]
@@ -106,15 +111,15 @@ class InspectTests(unittest.TestCase):
         self.assertEqual("different", result["registration"]["state"])
         self.assertIn("Remove it", result["next_step"])
 
-    def test_claude_is_present_not_verified_and_missing_is_folder_scoped(self):
+    def test_claude_is_present_not_verified_and_missing_is_not_folder_scoped(self):
         result, _ = self.inspect("claude", proc(0, "some text"))
         self.assertEqual("present", result["registration"]["state"])
         self.assertIn("confirm with", result["registration"]["detail"])
         err = "No MCP server named '" + name_for("claude") + "'"
         result, _ = self.inspect("claude", proc(1, "", err))
         self.assertEqual("missing", result["registration"]["state"])
-        self.assertIn("project folder", result["registration"]["detail"])
-        self.assertIn("project folder", result["next_step"])
+        self.assertNotIn("project folder", result["registration"]["detail"])
+        self.assertNotIn("project folder", result["next_step"])
 
     def test_missing_cli_and_server_failure_have_their_own_steps(self):
         result, calls = self.inspect("codex", proc(), which=None)

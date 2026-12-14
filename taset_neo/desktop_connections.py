@@ -155,12 +155,7 @@ class ConnectionsDialog(QDialog):
         step = text_label("Next: " + r["next_step"], "Body", 0.94, selectable=True)
         step.setAccessibleName(f"{r['title']} next step")
         v.addWidget(step)
-        if client == "claude":
-            v.addWidget(text_label("Claude Code registers per project folder. Choose the folder you work in to check it: "
-                                   + (self.project or "none chosen") + ".", "Meta", 0.9))
         actions = FlowLayout(spacing=8)
-        if client == "claude":
-            actions.addWidget(button("Choose project folder…", None, self.choose_project))
         if not cli["found"]:
             actions.addWidget(button(f"Get {r['title']}…", None, lambda c=client: QDesktopServices.openUrl(
                 QUrl(connector.DOCS[c]))))

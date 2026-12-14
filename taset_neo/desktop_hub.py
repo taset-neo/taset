@@ -60,10 +60,10 @@ class ConnectionsPage(QWidget):
         tv = QVBoxLayout(term)
         tv.setContentsMargins(22, 6, 22, 6)
         row = self.w.controls._row(
-            "Claude Code and Codex in a project",
-            "Register the memory server for a project folder so the agent can search your shared memory "
-            "while it works there, then check that it can reach this workspace.",
-            self._buttons([("Set up a project…", "primary", self._inspect)]))
+            "Claude Code and Codex",
+            "Register the memory server so the agent can search your shared memory in any folder it works in, "
+            "then check that it can reach this workspace.",
+            self._buttons([("Set up…", "primary", self._inspect)]))
         tv.addWidget(row)
         tv.addWidget(d.divider())
         tv.addWidget(self.w.controls._row(

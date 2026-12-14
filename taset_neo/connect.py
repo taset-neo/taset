@@ -1,4 +1,4 @@
-"""Register a project-specific memory service using the agent's own CLI."""
+"""Register the memory service with an agent using the agent's own CLI (Claude Code: for every folder)."""
 
 import asyncio
 import hashlib
@@ -38,7 +38,8 @@ def register(client, home, workspace, show=False, cwd=None):
     name, server = server_command(home, workspace)
     add = [client, "mcp", "add"]
     if client == "claude":
-        add.extend(["--scope", "local"])
+        # User scope: the tools appear in every folder Claude Code is opened in, not only the one connected from.
+        add.extend(["--scope", "user"])
     add.extend([name, "--", *server])
     if show:
         return {"name": name, "command": shlex.join(add)}
@@ -192,11 +193,10 @@ def _registration(client, name, server, env, cwd, run):
             return ({"state": "connected", "detail": "Registered with the exact command this app would use."} if same
                     else {"state": "different", "detail": f"{name} exists with other settings. It was not changed."})
         return {"state": "present",
-                "detail": "Claude Code reports this workspace for this project folder. Claude does not print "
+                "detail": "Claude Code reports this workspace. Claude does not print "
                           "its arguments in a checkable form, so confirm with: claude mcp get " + name}
     if any(f"No MCP server named {q}{name}{q}" in message for q in ("'", '"')):
-        where = " in this project folder" if client == "claude" else ""
-        return {"state": "missing", "detail": f"Not registered{where}."}
+        return {"state": "missing", "detail": "Not registered."}
     return {"state": "unknown", "detail": (message.strip() or "no answer")[-300:]}
 
 
@@ -241,7 +241,7 @@ def next_step(result):
     if result["server"].get("ok") is False:
         return "The memory server did not start. Restart Taset Neo; if it persists, run taset doctor."
     if state == "missing":
-        return "Choose Connect this workspace" + (", using the project folder you will work in." if result["client"] == "claude" else ".")
+        return "Choose Connect this workspace."
     if state == "different":
         return f"Another {title} entry uses this name with other settings. Remove it in {title}, then connect again."
     if result.get("shared_sources") == 0:

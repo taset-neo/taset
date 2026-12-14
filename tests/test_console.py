@@ -158,7 +158,7 @@ class FirstRunTests(Base):
     def test_agents_are_offered_and_sharing_needs_its_own_yes(self):
         console.run(self.home, "personal", self.ui("y", "y", "n"), **self.options(agents=("claude",)))
         text = self.text()
-        self.assertIn("Connect Claude Code for this folder", self.typed.prompts[1])
+        self.assertIn("Connect Claude Code?", self.typed.prompts[1])
         self.assertIn("Share new recordings with agents?", self.typed.prompts[2])
         self.assertIn("registered", text)
         self.assertIn("sent to that agent's provider", text)

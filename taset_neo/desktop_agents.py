@@ -81,11 +81,7 @@ def install(window, home, workspace):
     def connect(client):
         if client in connecting:
             return
-        project = None
-        if client == "claude":
-            project = QFileDialog.getExistingDirectory(window, "Choose the Claude Code project")
-            if not project:
-                return
+        project = None  # Claude Code is registered for every folder, so no folder is needed.
         process = QProcess(window)
         if sys.platform == "darwin":
             env = QProcessEnvironment.systemEnvironment()
