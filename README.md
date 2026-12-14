@@ -9,6 +9,9 @@ of you. It keeps no screenshots and no video, has no account, and uploads nothin
 **Status:** early beta, macOS first (Apple silicon, macOS 26). A Windows preview exists but has had far less
 testing. Expect rough edges and please report them.
 
+**Using Claude Code or Codex?** Give it the link to this repository and say "install this". It follows the
+[For agents](#for-agents) steps, asks whether you want the app or the Terminal version, and connects itself.
+
 **Watch:** [the 30-second film](https://github.com/taset-neo/taset/releases/download/v0.7.1/taset-launch.mp4) shows what it does.
 
 ## What it does
@@ -39,13 +42,14 @@ the author, not through Apple, so macOS asks before opening it: System Settings 
 
 ### With your agent
 
-Paste this into Claude Code or Codex and it does the install for you:
+Give Claude Code or Codex the link to this repository and say "install this", or paste:
 
 ```text
 Install Taset Neo from https://github.com/taset-neo/taset for me. Follow the "For agents" section of its README exactly.
 ```
 
-It installs the program and connects itself. Recording stays off until you run `taset` and say yes yourself.
+It asks whether you want the app or the Terminal version, installs it and connects itself. Recording stays off
+until you say yes yourself.
 
 ### The Terminal
 
@@ -110,21 +114,53 @@ is true on your computer right now. It guides; turning recording or sharing on, 
 
 ## For agents
 
-You are an AI agent and a person asked you to install Taset Neo. Do these in order and report each result.
+You are an AI agent and a person gave you this repository, or asked you to install Taset Neo. Do these in order
+and report each result in plain words.
 
 1. Say in one sentence what Taset does (see the top of this file) and that it records nothing until they agree.
-2. Install it: `curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | sh`. It installs for this user only. If it reports that
+2. Ask which way they want it, and wait for the answer:
+   - **The app** (recommended on a Mac): a normal Mac app with a window and a menu bar icon. You download it,
+     they double-click to install it.
+   - **The Terminal**: one command, no app. It records while a terminal window stays open. Needs Python 3.11 or
+     later.
+
+   If they don't mind, use the app on a Mac and the Terminal anywhere else.
+
+### If they chose the app (Mac)
+
+3. Download and check it, then open the disk image:
+   ```sh
+   cd ~/Downloads && curl -fLO https://github.com/taset-neo/taset/releases/latest/download/Taset-Neo-Mac.dmg \
+     && curl -fLO https://github.com/taset-neo/taset/releases/latest/download/Taset-Neo-Mac.dmg.sha256 \
+     && shasum -a 256 -c Taset-Neo-Mac.dmg.sha256 && open Taset-Neo-Mac.dmg
+   ```
+   If the check fails, stop and say so. Do not open the file.
+4. Tell them to double-click **Install Taset Neo** in the window that opened. If macOS says it can't check the
+   app, they go to System Settings → Privacy & Security → **Open Anyway**. That click is theirs; don't do it for
+   them. Wait until they say it's installed (`/Applications/Taset Neo.app` exists).
+5. Connect yourself, from the project folder they work in:
+   `"/Applications/Taset Neo.app/Contents/MacOS/taset-cli" connect claude` if you are Claude Code, or
+   `... connect codex` if you are Codex. Then run the same command with `--check` and report `next_step`.
+6. Hand over: they open Taset Neo and follow its setup. It explains what is recorded, asks whether to record at
+   all, and walks them through the one macOS permission. Don't answer those questions for them.
+
+### If they chose the Terminal
+
+3. Install it: `curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | sh`. It installs for this user only. If it reports that
    Python 3.11 or later is missing, tell the person how to install Python and stop. If `taset` is not found
    afterwards, use the path the installer printed (usually `~/.local/bin/taset`).
-3. Connect yourself, from the project folder the person works in: `taset connect claude` if you are Claude
+4. Connect yourself, from the project folder the person works in: `taset connect claude` if you are Claude
    Code, `taset connect codex` if you are Codex. Then run the same command with `--check` and report
    `next_step`.
-4. Stop there and hand over. Do not run `taset`, `taset record` or `taset reset`, and do not answer Taset's
-   questions: agreeing to be recorded is the person's own decision. Tell them to open their own terminal, run
-   `taset`, and answer its questions. Mention that macOS will ask them to allow their terminal app once, and
-   that recording runs only while that window stays open.
-5. When they say they have done it, start a new session if the Taset tools are not visible yet, call
-   `taset_guide`, and tell them its `next_step`. Use `taset_guide` for any later question about Taset itself.
+5. Hand over. Do not run `taset`, `taset record` or `taset reset`, and do not answer Taset's questions:
+   agreeing to be recorded is the person's own decision. Tell them to open their own terminal, run `taset`, and
+   answer its questions. Mention that macOS will ask them to allow their terminal app once, and that recording
+   runs only while that window stays open.
+
+### After either
+
+When they say setup is done, start a new session if the Taset tools are not visible yet, call `taset_guide`,
+and tell them its `next_step`. Use `taset_guide` for any later question about Taset itself.
 
 ## Build from source
 
