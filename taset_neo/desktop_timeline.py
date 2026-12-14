@@ -200,10 +200,13 @@ class TimelinePage(Page):
     # -- state
 
     def update_state(self, state):
-        previous = self.day
-        found = timeline.days(self.w.store)
         self.has_sources = bool(state.get("sources"))
         self.paused = state.get("capture", "on") != "on"
+        # Counting every day reads all of memory (seconds when it is large), so it runs on a worker.
+        self.w.background("timeline-days", lambda store, _p: timeline.days(store), self._show_days)
+
+    def _show_days(self, found):
+        previous = self.day
         self.counts = {d["day"]: d["events"] for d in found}
         today = date.today().isoformat()
         if today not in self.counts:
@@ -263,10 +266,19 @@ class TimelinePage(Page):
     # -- timeline
 
     def load_timeline(self):
-        channel = self.channel.currentData()
-        ok, view = self.w.attempt(lambda: timeline.day(self.w.store, self.day, channels={channel} if channel else None))
-        if not ok:
-            return
+        day, channel = self.day, self.channel.currentData()
+
+        def work(store, _progress):
+            view = timeline.day(store, day, channels={channel} if channel else None)
+            if channel and not view["events"]:
+                view["unfiltered_events"] = bool(timeline.day(store, day)["events"])
+            return view
+
+        self.w.background("timeline-day", work, lambda view: self._show_timeline(day, channel, view))
+
+    def _show_timeline(self, day, channel, view):
+        if (day, channel) != (self.day, self.channel.currentData()):
+            return  # the person moved on; the newer request is already on its way
         self.events = view["events"]
         self.list.blockSignals(True)
         self.list.clear()
@@ -295,7 +307,9 @@ class TimelinePage(Page):
         parts.append(f"{clock(view['first'])}–{clock(view['last'])} (UTC{view['utc_offset'][:3]}:{view['utc_offset'][3:]})")
         self.summary.setText(" · ".join(parts))
         self.timeline_stack.setCurrentIndex(0)
-        self.list.setCurrentRow(0)
+        pending, self.pending_citation = getattr(self, "pending_citation", None), None
+        if not (pending and self.select_citation(pending)):
+            self.list.setCurrentRow(0)
         self.w.say(f"{len(self.events)} events on {long_day(self.day)}.")
 
     def _empty_day(self, view):
@@ -311,7 +325,7 @@ class TimelinePage(Page):
             self._capture_buttons(e)
             return
         channel = self.channel.currentData()
-        if channel and timeline.day(self.w.store, self.day)["events"]:
+        if channel and view.get("unfiltered_events"):
             e.title.setText("Nothing from that source on this day")
             e.body.setText(f"There is evidence on {long_day(self.day)}, but none from “{self.channel.currentText()}”.")
             e.add(button("Show all sources", "primary", lambda: self.channel.setCurrentIndex(0)))
@@ -376,13 +390,18 @@ class TimelinePage(Page):
             self.channel.setCurrentIndex(0)
             self.show_day(datetime.fromisoformat(at_iso).astimezone().date().isoformat())
         self.tabs.setCurrentIndex(self.TIMELINE)
+        self.pending_citation = citation  # the day loads in the background; select it when it arrives
         return self.select_citation(citation)
 
     # -- recap
 
     def load_recap(self):
-        ok, data = self.w.attempt(lambda: recap.recap(self.w.store, self.day))
-        if not ok:
+        day = self.day
+        self.w.background("timeline-recap", lambda store, _p: recap.recap(store, day),
+                          lambda data: self._show_recap(day, data))
+
+    def _show_recap(self, day, data):
+        if day != self.day:
             return
         self.recap_data, self.recap_dirty = data, False
         self.recap_list.blockSignals(True)

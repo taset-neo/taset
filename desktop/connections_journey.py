@@ -74,7 +74,7 @@ def run(shots=None):
                 assert (by["codex"]["shared_sources"], by["codex"]["total_sources"]) == (1, 2)
                 assert "1 of 2 sources shared" in dialog.sharing.text()
                 assert "Ready for Codex" in dialog.status.text()
-                assert "project folder" in by["claude"]["next_step"]
+                assert by["claude"]["next_step"] == "Choose Connect this workspace."  # every folder, none to pick
                 dialog.copy_command(by["claude"])
                 from PySide6.QtGui import QGuiApplication
                 assert "mcp add" in QGuiApplication.clipboard().text()

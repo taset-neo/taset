@@ -964,6 +964,13 @@ class JobSignals(QObject):
     progress = Signal(int, str)
 
 
+class ReadSignals(QObject):
+    """Results of page reads, keyed by the page's name (see Window.background)."""
+    done = Signal(object, object)
+    failed = Signal(object, str)
+    progress = Signal(object, str)
+
+
 class Job(QRunnable):
     """Runs ``fn(store, progress)`` against a Store opened on the worker thread."""
 
@@ -2710,6 +2717,14 @@ class Window(QMainWindow):
         self.signals.failed.connect(self._job_failed)
         self.signals.progress.connect(self._job_progress)
         self.jobs: dict[int, tuple] = {}
+        # Page reads (Today, Timeline) take seconds on a large memory, so they run off the window's thread,
+        # in their own pool so they never wait behind a write job.
+        self.read_pool = QThreadPool(self)
+        self.read_pool.setMaxThreadCount(2)
+        self.read_signals = ReadSignals(self)
+        self.read_signals.done.connect(self._read_done)
+        self.read_signals.failed.connect(self._read_failed)
+        self._reads: dict = {}
         self._next_job = 0
         self.notice_family = None
 
@@ -3114,6 +3129,43 @@ class Window(QMainWindow):
         self._mood()
         self.review.detail._armed()
 
+    def background(self, key, fn, done, failed=None):
+        """Run a read ``fn(store, progress)`` on a worker with its own Store, then ``done(result)`` here.
+
+        One read per key at a time; a request made while one runs replaces any earlier waiting one, so a page
+        shows the newest answer and never a stale one. Nothing here blocks the window.
+        """
+        slot = self._reads.get(key)
+        if slot is not None:
+            slot["next"] = (fn, done, failed)
+            return
+        self._reads[key] = {"next": None, "done": done, "failed": failed}
+        self.read_pool.start(Job(key, self.home, self.workspace, fn, self.read_signals))
+
+    @Slot(object, object)
+    def _read_done(self, key, result):
+        slot = self._reads.pop(key, None)
+        if slot is None:
+            return
+        if slot["next"]:
+            return self.background(key, *slot["next"])
+        try:
+            slot["done"](result)
+        except Exception as exc:
+            self.say(explain(exc), tone="danger")
+
+    @Slot(object, str)
+    def _read_failed(self, key, message):
+        slot = self._reads.pop(key, None)
+        if slot is None:
+            return
+        if slot["next"]:
+            return self.background(key, *slot["next"])
+        if slot["failed"]:
+            slot["failed"](message)
+        else:
+            self.say(explain(message), tone="danger")
+
     def busy_with(self, label):
         return any(job[4] == label for job in self.jobs.values())
 
@@ -3244,6 +3296,7 @@ class Window(QMainWindow):
             self.hide()
             self.pool.waitForDone()
         QSettings("Taset", "Taset Neo").setValue("geometry", self.saveGeometry())
+        self.read_pool.waitForDone(5000)  # page reads are read-only; let them finish before files are closed
         self.notice_timer.stop()
         if self.recorder:
             self.recorder.stop(wait=3)

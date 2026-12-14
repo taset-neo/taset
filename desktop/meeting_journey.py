@@ -151,6 +151,7 @@ def run(shots=None):
                 else:
                     assert "Your microphone: continuous" in detail, detail
         finally:
+            wait_for(lambda: not window.jobs and not window._reads, "background work to finish")
             window.close()
     print("meeting microphone journey: ok")
 

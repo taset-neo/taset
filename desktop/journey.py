@@ -80,6 +80,7 @@ def run():
             detail.approve.click()
             wait_for(lambda: detail.data.get("state") == "applied" and not target.exists())
         finally:
+            wait_for(lambda: not window.jobs and not window._reads)  # background work done before cleanup
             window.close()
 
 

@@ -235,16 +235,19 @@ class TodayPage(QWidget):
         self.alert.setVisible(bool(message))
 
     def update_state(self, state):
-        d = _ui()
         card = getattr(self.w, "recording_card", None)
         self.show_recording(getattr(card, "status_now", None))
-        self.day = date.today().isoformat()
+        day = date.today().isoformat()
         runs = sum(1 for r in state.get("runs", []) if r["state"] == "ready")
-        try:
-            data = today.summary(self.w.store, self.day, runs=runs, suggestions=len(state.get("suggestions", [])))
-        except Exception as exc:
-            self.lede.setText(f"Today could not be summarized: {exc}")
-            return
+        suggestions = len(state.get("suggestions", []))
+        # Seconds on a large memory: summarized on a worker so the window never freezes.
+        self.w.background("today", lambda store, _p: today.summary(store, day, runs=runs, suggestions=suggestions),
+                          lambda data: self._show(day, data),
+                          lambda message: self.lede.setText(f"Today could not be summarized: {message}"))
+
+    def _show(self, day, data):
+        d = _ui()
+        self.day = day
         self.data = data
         now = datetime.now()
         self.title.setText(f"{now:%A}, {now.day} {now:%B}")

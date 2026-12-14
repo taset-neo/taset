@@ -81,6 +81,7 @@ def run():
         hits = store.search("Atlas launch plan")["items"]
         assert hits and not store.search("Atlas launch plan", agent=True)["items"]  # private by default
         window.refresh()
+        wait_for(lambda: (getattr(window.today, "data", None) or {}).get("readings", 0) >= 1)  # read in the background
         assert window.today.data["readings"] >= 1 and window.today.data["apps"][0]["app"] == "Safari"
         assert window.today.data["sites"][0]["site"] == "docs.example.com"
         assert not window.today.empty.isVisible() or not window.today.isVisible()

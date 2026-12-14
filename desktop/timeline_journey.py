@@ -62,7 +62,9 @@ def run(shots=None):
             page = window.timeline
             # Empty workspace: honest empty state with real capture actions available.
             window.go("timeline")
-            assert page.timeline_stack.currentIndex() == 1, "empty state expected"
+            # Pages read in the background (the window never blocks), so wait for each answer.
+            wait_for(lambda: page.timeline_stack.currentIndex() == 1 and "Nothing recorded yet" in page.empty.title.text(),
+                     "empty state")
             assert "Nothing recorded yet" in page.empty.title.text()
             shot("01-timeline-empty")
 
@@ -83,12 +85,13 @@ def run(shots=None):
             assert page.list.currentRow() == 1
             assert page.evidence.evidence["citation"] == page.events[1]["citation"]
             page.channel.setCurrentIndex(2)
-            assert [e["channel"] for e in page.events] == ["microphone"]
+            wait_for(lambda: [e["channel"] for e in page.events] == ["microphone"], "filtered view")
             page.channel.setCurrentIndex(0)
+            wait_for(lambda: len(page.events) == 3, "all three rows again")
 
             # Recap
             page.tabs.setCurrentIndex(page.RECAP)
-            assert page.recap_stack.currentIndex() == 0
+            wait_for(lambda: not page.recap_dirty and page.recap_stack.currentIndex() == 0, "recap")
             sentences = [r["sentence"] for r in page.recap_rows]
             assert "We decided to ship the budget on Friday." in sentences
             assert not any("Thanks" in s for s in sentences)
@@ -126,15 +129,20 @@ def run(shots=None):
             assert [h["channel"] for h in window.memory.hits] == ["microphone"]
             window.memory.evidence.in_timeline.click()
             assert window.nav.currentRow() == window.PAGES.index("timeline")
+            wait_for(lambda: page.events and page.list.currentRow() >= 0
+                     and page.events[page.list.currentRow()]["citation"] == window.memory.hits[0]["citation"],
+                     "the search result selected in its day")
             assert page.evidence.evidence["citation"] == window.memory.hits[0]["citation"]
             shot("06-search-to-timeline")
 
             # An empty day reports why and offers the nearest day with evidence.
             page.tabs.setCurrentIndex(page.TIMELINE)
             page.show_day("2001-01-01")
-            assert page.timeline_stack.currentIndex() == 1
-            assert "No dated evidence" in page.empty.title.text()
+            wait_for(lambda: page.timeline_stack.currentIndex() == 1
+                     and "No dated evidence" in page.empty.title.text(), "empty day")
+            print("timeline journey passed")
         finally:
+            wait_for(lambda: not window.jobs and not window._reads, "background work to finish")
             window.close()
 
 
