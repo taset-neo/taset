@@ -1,13 +1,20 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "taset"
 version = "0.7.1"
-description = "Private, source-grounded workspace memory"
+description = "Your agents know what you did yesterday: a local, text-only memory of your workday"
+readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["cryptography>=44,<48", "mcp>=1.30,<2", "pyjwt[crypto]>=2.10,<3", "pypdf>=5,<7", "audioop-lts>=0.2,<1; python_version >= '3.13'", "PyAudioWPatch==0.2.12.9; sys_platform == 'win32'"]
+
+[project.urls]
+Homepage = "https://taset.up.railway.app"
+Source = "https://github.com/taset-neo/taset"
+Issues = "https://github.com/taset-neo/taset/issues"
 
 [project.optional-dependencies]
 desktop = ["PySide6-Essentials>=6.8,<7"]

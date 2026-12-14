@@ -1,5 +1,7 @@
 # Taset Neo
 
+<!-- mcp-name: io.github.taset-neo/taset -->
+
 **Your agents finally know what you did yesterday.**
 
 Taset Neo keeps a private, searchable record of your workday on your own computer, so you and the AI agents you
