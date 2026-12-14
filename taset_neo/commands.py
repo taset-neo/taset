@@ -7,6 +7,7 @@ def extend(sub):
     sub.add_parser("doctor")
     sub.add_parser("keep", help="how long recordings and agent work are kept (notes and imports always stay)"
                    ).add_argument("days", choices=["status", "forever", "30", "90", "180", "365"])
+    sub.add_parser("rescrub", help="remove passwords and keys from what was saved under older privacy rules")
     sub.add_parser("compact", help="shrink the workspace file (rebuilds an older word index, frees unused space)")
     sub.add_parser("protect-key").add_argument(
         "mode", choices=["file", "keychain", "dpapi"]
@@ -72,6 +73,8 @@ def extend(sub):
 
 
 def dispatch(s, a):
+    if a.cmd == "rescrub":
+        return s.rescrub()
     if a.cmd == "compact":
         return s.compact()
     if a.cmd == "keep":

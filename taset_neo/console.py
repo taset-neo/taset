@@ -678,6 +678,20 @@ def _hang_up():
                 pass
 
 
+def _rescrub(home, workspace):
+    """Its own connection, small transactions: recording and the prompt carry on. If taset quits first,
+    the rules version is not raised yet and it continues next time."""
+    from .store import Store
+
+    store = Store(home, workspace)
+    try:
+        store.rescrub()
+    except Exception:  # noqa: BLE001  (tried again on the next start)
+        pass
+    finally:
+        store.db.close()
+
+
 def run(home, workspace, ui=None, again=False, **options):
     """`taset` with nothing after it (``again`` asks the first-run questions once more)."""
     from .store import Store
@@ -698,6 +712,10 @@ def run(home, workspace, ui=None, again=False, **options):
                 return 1
         else:
             ui.say(ui.bold(f"Taset Neo {__version__}") + ui.dim(f"  ·  {_short(store.directory)}"))
+        if store.rescrub_needed():
+            ui.wrap(ui.dim("Removing passwords and keys from older memory with this version's privacy rules, "
+                           "in the background. Agents already get scrubbed answers meanwhile."))
+            threading.Thread(target=_rescrub, args=(home, workspace), name="taset-rescrub", daemon=True).start()
         session.start_recorder()
         cfg = recorder.settings(store)
         waited = 0.0

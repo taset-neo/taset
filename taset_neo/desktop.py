@@ -3407,6 +3407,10 @@ def main(argv=None) -> int:
         window.final_exit = leave
         from .desktop_agent_work import ensure_syncer
         ensure_syncer(window)
+        if store.rescrub_needed():  # once per change of the privacy rules, in the background
+            window.run_job("Removing passwords and keys from older memory…", lambda st, _p: st.rescrub(),
+                           lambda counts: window.say(
+                               f"Privacy rules applied to older memory: {counts['excerpts_cleaned']} excerpts cleaned."))
     if not args.smoke_screenshot and not store.setting("get_started_seen"):
         with store.tx():
             store.setting_set("get_started_seen", "1")

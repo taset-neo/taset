@@ -41,8 +41,9 @@ def brief(store, queries, limit=5, owner=False, fmt="md", task=""):
 
     packet = context_packet(store, queries, governance.agent_limit(limit) if not owner else limit,
                             agent=not owner, task=task)
+    from .privacy import scrub, strip_queries
+    packet = scrub(packet)  # as the memory server does: nothing saved under older rules leaves unscrubbed
     if not owner:  # the same rule as the memory server: the page, not what follows ? and #
-        from .privacy import strip_queries
         packet = strip_queries(packet)
     scope = "owner (includes private sources)" if owner else "shared with agents"
     audit.record(store, "terminal brief" + (" (owner scope)" if owner else ""), "brief",

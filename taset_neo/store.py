@@ -380,6 +380,69 @@ class Store:
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         return {"index_rebuilt": rebuilt, "bytes_before": before, "bytes_after": size()}
 
+    def rescrub_needed(self):
+        from .privacy import RULES_VERSION
+        return int(self.setting("privacy_rules", "1") or 1) < RULES_VERSION
+
+    def rescrub(self, progress=None, batch=1000):
+        """Apply today's credential rules to everything saved under older ones: excerpts (and their search
+        words and similarity vectors), source details and chat logs. Works in small transactions so recording
+        carries on; safe to stop and run again. Drafts are left alone: their approval fingerprint covers them
+        and they expire within minutes."""
+        from .privacy import RULES_VERSION
+        counts = {"excerpts_checked": 0, "excerpts_cleaned": 0, "sources_cleaned": 0, "chats_cleaned": 0}
+
+        def batches(sql, key):
+            last = ""
+            while True:
+                rows = self.db.execute(sql, (last, batch)).fetchall()
+                if not rows:
+                    return
+                yield rows
+                last = rows[-1][key]
+
+        for rows in batches("SELECT id, body FROM span WHERE id>? ORDER BY id LIMIT ?", "id"):
+            changed = []
+            for row in rows:
+                item = self.open(row["id"], row["body"])
+                clean = scrub(item)
+                if clean != item:
+                    changed.append((row["id"], clean))
+            counts["excerpts_checked"] += len(rows)
+            if changed:
+                with self.tx():
+                    for ref, clean in changed:
+                        self.db.execute("UPDATE span SET body=? WHERE id=?", (self.seal(ref, clean), ref))
+                        self.db.execute("DELETE FROM term WHERE span=?", (ref,))
+                        self.db.executemany("INSERT OR IGNORE INTO term VALUES(?,?)",
+                                            ((self.tag("term", w.encode()), ref) for w in words(clean.get("text", ""))))
+                        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='embedding'").fetchone():
+                            self.db.execute("DELETE FROM embedding WHERE ref=?", (ref,))  # recomputed on next run
+                counts["excerpts_cleaned"] += len(changed)
+            if progress:
+                progress(counts)
+        for rows in batches("SELECT id, metadata FROM source WHERE id>? ORDER BY id LIMIT ?", "id"):
+            with self.tx():
+                for row in rows:
+                    meta = self.open(row["id"], row["metadata"])
+                    clean = scrub(meta)
+                    if clean != meta:
+                        self.db.execute("UPDATE source SET metadata=? WHERE id=?", (self.seal(row["id"], clean), row["id"]))
+                        counts["sources_cleaned"] += 1
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='chats'").fetchone():
+            for rows in batches("SELECT id, body FROM chats WHERE id>? ORDER BY id LIMIT ?", "id"):
+                with self.tx():
+                    for row in rows:
+                        body = self.open(f"chat-{row['id']}", row["body"])
+                        clean = scrub(body)
+                        if clean != body:
+                            self.db.execute("UPDATE chats SET body=? WHERE id=?",
+                                            (self.seal(f"chat-{row['id']}", clean), row["id"]))
+                            counts["chats_cleaned"] += 1
+        with self.tx():
+            self.setting_set("privacy_rules", str(RULES_VERSION))
+        return counts
+
     def revise(self, sid, expected, *, agent=None, ref=None, text=None):
         row = self.db.execute("SELECT * FROM source WHERE id=?", (sid,)).fetchone()
         if not row or row["version"] != expected:

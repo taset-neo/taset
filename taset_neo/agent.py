@@ -70,9 +70,10 @@ def make_server(store, read_only=False, private=False, **settings):
         """Every agent read is recorded with what it returned, including failures."""
         client = client_name(ctx, hosted=read_only) + (" · in-app chat, all memory" if private else "")
         try:
-            result = fn()
+            from .privacy import scrub, strip_queries
+            # Scrubbed again on the way out, so text saved under older rules never reaches a model provider.
+            result = scrub(fn())
             if agent:  # connected agents get the page, not the search words or ids after ? and #
-                from .privacy import strip_queries
                 result = strip_queries(result)
         except Exception as error:
             audit.record(store, client, tool, request, error=error)
