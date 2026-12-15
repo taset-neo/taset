@@ -41,7 +41,7 @@ folder = COLLECT(window, cli, a.binaries, a.datas, name="Taset Neo", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(folder, name="Taset Neo.app", icon=str(here / "Mira.icns"),
                  bundle_identifier="dev.taset.neo",
-                 info_plist={"CFBundleShortVersionString":"0.7.3",
+                 info_plist={"CFBundleShortVersionString":"0.7.4",
                              "LSMinimumSystemVersion":MINIMUM_MACOS,
                              "LSApplicationCategoryType":"public.app-category.productivity",
                              "LSBackgroundOnly":False,

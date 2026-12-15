@@ -1,7 +1,7 @@
 [Setup]
 AppId={{CE20B02C-3775-413C-AB09-A93B992EF13D}
 AppName=Taset Neo
-AppVersion=0.7.3
+AppVersion=0.7.4
 DefaultDirName={localappdata}\Programs\Taset Neo
 DefaultGroupName=Taset Neo
 PrivilegesRequired=lowest

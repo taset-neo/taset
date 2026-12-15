@@ -30,7 +30,7 @@ testing. Expect rough edges and please report them.
 - Text only, read through macOS Accessibility (what screen readers use). For the few apps that expose no text,
   you can allow Screen Recording so it can recognise the words in that one window; the picture is discarded.
 - Everything stays in one folder on your Mac, `~/.taset-neo`, with the excerpts encrypted. The key sits beside them unless you move it to the Keychain (`taset protect-key keychain`). Delete that folder and it is gone.
-- You choose apps and sites to leave out. Passwords, keys and tokens are removed before anything is saved.
+- You choose apps and sites to leave out. Passwords, keys and tokens that Taset recognizes are removed before anything is saved. No filter catches all of them, so leave out apps that show secrets, such as a password manager.
 - An AI provider sees only the excerpts that an agent you connected reads, under your own account with them.
   Nothing is shared with agents until you turn sharing on.
 

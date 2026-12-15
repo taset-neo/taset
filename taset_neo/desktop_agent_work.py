@@ -50,7 +50,7 @@ class AgentWorkCard(QWidget):
             found = cfg["found"][key]
             text = (f"Reads {spec['name']}'s session logs on this Mac: what you asked, the commands it ran, the "
                     "files it changed and how it went, so you and your agents can ask what was done and why. "
-                    f"Starts with the last {agent_traces.WINDOW_DAYS} days. Credentials are removed."
+                    f"Starts with the last {agent_traces.WINDOW_DAYS} days. Credentials Taset recognizes are removed."
                     if found else f"{spec['name']} has no sessions on this Mac yet.")
             switch.setEnabled(found)
             v.addWidget(row(f"Remember what {spec['name']} does", text, switch))
