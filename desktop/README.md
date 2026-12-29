@@ -7,21 +7,21 @@ The Qt window and the bundled `taset-cli` open the same encrypted workspace. The
 Use Python 3.13 with a virtual environment on Apple silicon or on 64-bit Windows. The Mac app runs on macOS 26 or later on Apple silicon (`MINIMUM_MACOS` in `Taset.spec`: PySide6 6.12 is built for macOS 26), and `verify.py` fails a build containing any binary that needs a newer macOS. Install the Swift command-line tools on the Mac build machine. Windows installer builds also require Inno Setup 6.
 
 ```sh
-python -m pip install "./neo[desktop]" "pyinstaller>=6.20,<7"
+python -m pip install ".[desktop]" "pyinstaller>=6.20,<7"
 # macOS: keep development artifacts outside application search
-python -m PyInstaller --distpath dist.noindex --noconfirm neo/desktop/Taset.spec
-python neo/desktop/verify.py "dist.noindex/Taset Neo.app/Contents/MacOS"
+python -m PyInstaller --distpath dist.noindex --noconfirm desktop/Taset.spec
+python desktop/verify.py "dist.noindex/Taset Neo.app/Contents/MacOS"
 
 # Windows
-python -m PyInstaller --noconfirm neo/desktop/Taset.spec
-python neo/desktop/verify.py
+python -m PyInstaller --noconfirm desktop/Taset.spec
+python desktop/verify.py
 ```
 
 The Mac bundle includes compiled Swift helpers for local OCR, speech and window capture. Windows uses its installed OCR languages for PNG, JPEG and TIFF imports. On Windows, import a transcript for audio and video. The Windows installer runs per user and places a shortcut in Start. Uninstalling the program preserves the workspace.
 
 Claude Code receives a project-local MCP registration. Codex registers a named MCP server in its client configuration. Both launch the packaged console over standard input/output and retrieve only sources shared with agents. Text explicitly retrieved by an external model goes to that model under its own account and retention settings.
 
-The private build workflow creates installers and tests the packaged CLI and window on both platforms. The locally built Mac application uses an ad-hoc signature. Public distribution with a verified publisher requires the publisher's signing identities and Apple's notarization service.
+Release builds are tested on macOS and Windows, including the packaged CLI and window. Mac releases are signed with one stable certificate, so macOS keeps its permissions across updates, but they are not notarized by Apple. A build you make yourself has an ad-hoc signature, and macOS asks for the permissions again after each one. `desktop/sign-mac.sh` signs with your own identity.
 
 Run from source (`python -m taset_neo.desktop`), macOS attributes the Accessibility permission to the program that started Python, usually your terminal. The permission guide then says “Taset is running from your terminal, so the terminal needs this”, which is correct for a source run; the packaged app asks for itself.
 

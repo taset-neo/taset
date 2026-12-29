@@ -1,6 +1,6 @@
 """Screenshot tour of every page with simulated data, for design and usability reviews.
 
-    python neo/desktop/tour.py OUTPUT_DIR
+    python desktop/tour.py OUTPUT_DIR
 """
 import os
 import sys

@@ -1,15 +1,15 @@
-# Taset Neo product page (`apps/neo-site/`)
+# Taset Neo product page (`site/`)
 
 One static page for people deciding whether to try Taset Neo. Everything needed to decide fits in one view: what
 it is, three reasons, and a download button, beside a scene of one year passing (blossom, summer, falling leaves, snow) drawn in text characters. What it
 records, how to install and the invitation form sit below, closed until asked for. No build step and no dependencies. It loads nothing from other sites (system fonts,
 one inline script), which the footer says and the page should keep true.
 
-- **Look:** the app's own paper, ink and sage tokens (`neo/taset_neo/desktop.py`), light and dark. The scene is our own
+- **Look:** the app's own paper, ink and sage tokens (`taset_neo/desktop.py`), light and dark. The scene is our own
   drawing (one WebGL canvas printing a fine grid of characters with a colour behind each; larger characters on slow machines); `?season=0.6` opens it at a chosen time of year (0 spring, 0.25 summer, 0.5 autumn, 0.75 winter). Rules it follows: `docs/design/NEO_UI.md` ("Refused").
 - **Facts:** every claim comes from `docs/BETA_TESTERS.md`, `docs/PROOF_TIME_SAVED.md` and
   `docs/reviews/BETA_READINESS_2026-12-01.md`. Change those first, then this page.
-- **Preview:** `python3 -m http.server 8767 --directory apps/neo-site` (launch entry `neo-site`).
+- **Preview:** `python3 -m http.server 8767 --directory site` (launch entry `neo-site`).
 
 ## The download
 
@@ -27,7 +27,7 @@ explainer) are served from this folder too and are not in git either. Render the
 
 Live at https://taset.up.railway.app (Railway project `taset`, service `taset`; a temporary address until a domain
 is bought). `Dockerfile` and `Caddyfile` serve the page from a small container. To publish a change, run
-`railway up --service taset --ci --no-gitignore` from `apps/neo-site` (the flag sends the disk image, which git ignores). It is separate from the Tacet staging project.
+`railway up --service taset --ci --no-gitignore` from `site` (the flag sends the disk image, which git ignores). It is separate from the Tacet staging project.
 
 ## Files
 
@@ -36,7 +36,7 @@ is bought). `Dockerfile` and `Caddyfile` serve the page from a small container. 
 | `index.html` | The whole page: markup, styles, the invitation script and the scene. |
 | `Dockerfile`, `Caddyfile` | The container that serves the page. |
 | `assets/mira.png` | Mira's first frame, cropped as the app crops it (`MiraSprite.frames()[0]`). |
-| `assets/agents/*.svg` | Agent marks from `neo/taset_neo/logos/` (see its `NOTICE.md`). Not used by the short page. |
+| `assets/agents/*.svg` | Agent marks from `taset_neo/logos/` (see its `NOTICE.md`). Not used by the short page. |
 
 ## Waitlist and feedback
 

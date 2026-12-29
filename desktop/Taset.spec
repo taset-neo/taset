@@ -1,4 +1,4 @@
-# Build from either platform with pyinstaller neo/desktop/Taset.spec.
+# Build from either platform with pyinstaller desktop/Taset.spec.
 from pathlib import Path
 import sys
 import subprocess

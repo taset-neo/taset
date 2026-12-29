@@ -40,7 +40,7 @@ Editing a preview changes its approval digest. Local withdrawal moves the origin
 
 For a new service workspace, mount a private regular file containing 32 random bytes and set `TASET_WRAPPING_KEY_FILE` to that file before first startup. Neo wraps the workspace encryption key before persisting it. For an existing workspace, stop other clients, set the same environment variable, run `taset protect-key file`, and restart clients with the wrapping key mount. Keep the mount outside workspace storage. `taset doctor` reports the selected mode. A wrapped workspace refuses to open if the key is missing or incorrect.
 
-On macOS, install the optional keychain dependency with `python -m pip install -e './neo[keychain]'` from the repository root and run `taset protect-key keychain`. macOS may prompt for permission to use the login Keychain. The workspace envelope stores an opaque Keychain account identifier. Preserve access to the login Keychain when moving a workspace, or use the separately keyed source recovery procedure. Wrapping an existing key cannot revoke raw copies made before migration.
+On macOS, install the optional keychain dependency with `python -m pip install -e '.[keychain]'` from the repository root and run `taset protect-key keychain`. macOS may prompt for permission to use the login Keychain. The workspace envelope stores an opaque Keychain account identifier. Preserve access to the login Keychain when moving a workspace, or use the separately keyed source recovery procedure. Wrapping an existing key cannot revoke raw copies made before migration.
 
 ## Windows service storage
 

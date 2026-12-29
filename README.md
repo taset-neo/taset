@@ -6,7 +6,7 @@
 
 Taset Neo keeps a private, searchable record of your workday on your own computer, so you and the AI agents you
 work with (Claude Code, Codex and others) can ask about it later. It reads the **words** in the window in front
-of you. It keeps no screenshots and no video, has no account, and uploads nothing.
+of you. Its everyday recording keeps no screenshots, video or sound. It has no account and uploads nothing.
 
 **Status:** early beta, macOS first (Apple silicon, macOS 26). A Windows preview exists but has had far less
 testing. Expect rough edges and please report them.
@@ -22,6 +22,8 @@ testing. Expect rough edges and please report them.
   page address and time. It slows down when you are idle.
 - **Answers with the source.** Search, a day's timeline, a day's recap. Every line points back to the moment
   it came from.
+- **Stays small.** Free up space shrinks a large memory without forgetting anything. A real one of 950,000 excerpts
+  went from 3.36 GB to 567 MB.
 - **Gives your agents context.** A local MCP server lets an agent you connected search what you chose to share.
   Every read is logged, and you can see what each agent read.
 
@@ -31,6 +33,8 @@ testing. Expect rough edges and please report them.
   you can allow Screen Recording so it can recognise the words in that one window; the picture is discarded.
 - Everything stays in one folder on your Mac, `~/.taset-neo`, with the excerpts encrypted. The key sits beside them unless you move it to the Keychain (`taset protect-key keychain`). Delete that folder and it is gone.
 - You choose apps and sites to leave out. Passwords, keys and tokens that Taset recognizes are removed before anything is saved. No filter catches all of them, so leave out apps that show secrets, such as a password manager.
+- Sound is recorded only during a meeting recording you start yourself, after confirming that everyone agreed. Its
+  audio, and window pictures if you turn those on, stay unencrypted in a folder you pick.
 - An AI provider sees only the excerpts that an agent you connected reads, under your own account with them.
   Nothing is shared with agents until you turn sharing on.
 
@@ -61,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/taset-neo/taset/main/install.sh | s
 
 or, from a copy of this repository, `TASET_SOURCE=. sh install.sh`. It needs Python 3.11 or later and, on a Mac,
 Apple's command line tools (`xcode-select --install`); it says so if either is missing. It installs only for
-your user, and you can read [`install.sh`](install.sh) before running it. Then run:
+your user, and you can read [`install.sh`](https://github.com/taset-neo/taset/blob/main/install.sh) before running it. Then run:
 
 ```sh
 taset
@@ -75,9 +79,6 @@ recorder:
   carry on. `taset record` is the same recorder with no prompt, for a spare tab.
 - **Type a question** to search your memory, with where each line came from. `/help` lists the rest: `/status`,
   `/pause`, `/today`, `/note`, `/exclude`, `/connect`, `/share`, `/ask`.
-- **`taset compact`** makes a large memory much smaller without forgetting anything: repeated text is kept once and
-  the rest is compressed. Update the app and the Terminal version to 0.7.5 and restart your agents first; older
-  versions cannot open a compacted memory. In the app it is Settings, then Free up space.
 - **`taset reset`** erases everything Taset remembers on this computer, after you type the word `reset`.
 
 Two things to know on a Mac:
@@ -93,6 +94,27 @@ The app and the Terminal share one memory, and only one of them records at a tim
 To remove the program: `uv tool uninstall taset`, `pipx uninstall taset`, or delete `~/.taset-neo/cli`
 and `~/.local/bin/taset`, whichever way it was installed.
 
+## Update
+
+- **The app:** quit Taset, download the disk image again and double-click **Install Taset Neo**. Your memory and the
+  macOS permissions stay.
+- **The Terminal:** run the install line again. Then start new sessions in your agents.
+
+What changed in each version is in [the changelog](https://github.com/taset-neo/taset/blob/main/CHANGELOG.md).
+
+## Keep it small
+
+Press **Settings → Free up space** in the app, or run `taset compact`. Text that repeats (menus, sidebars) is kept
+once and the rest is compressed. No AI rewrites or summarizes anything, and nothing leaves your computer. It takes
+about a minute and a half for each gigabyte, checks for free disk space first, and finishes completely or changes
+nothing. Taset never does it by itself.
+
+**Before the first time:** update the app and the Terminal version to 0.7.5 or later, quit them, and restart your
+agents. Version 0.7.4 and older cannot open a compacted memory.
+
+To keep less instead, choose how long recordings stay: `taset keep 90` deletes recordings older than 90 days. Notes
+and imports always stay.
+
 ## More commands
 
 ```sh
@@ -102,16 +124,27 @@ taset timeline 2026-12-01            # one day, oldest first
 taset recap 2026-12-01               # decisions, commitments and open questions that day
 taset connect claude                 # give Claude Code access, in every folder
 taset connect codex                  # give Codex access
+taset compact                        # make a large memory smaller, forgetting nothing
+taset keep status                    # how long recordings are kept
 taset doctor                         # check that everything works
+taset --version                      # which version you have
 ```
 
 ## How an agent decides what to read
 
 Taset does not push anything to an agent. Connecting adds a small set of tools and a short instruction: when
 you mention past work, search before answering. The agent then searches by the words in your question (and can
-narrow by date or by kind of source), reads the excerpts that match, and cites them. It is not tied to a folder
+narrow by date, such as "yesterday", or by kind of source), reads the excerpts that match, and cites them. It is not tied to a folder
 or repository: once connected, the agent has it in every folder you open it in.
 An agent only ever sees sources you have shared with agents.
+
+### How well search works
+
+`checks/memory_eval.py` asks 31 questions about made-up workdays through the real agent connection, with three
+different random fillings. In 0.7.5 the right evidence came back for 94% of them, compared with 71% for standard
+keyword search (BM25), and nothing private came back. Questions that need two or three sources are the weak spot, at
+67%. We wrote both the questions and the code, so treat this as our own check, not an independent one. This ranking
+applies to new memories and ones you have compacted.
 
 The same connection carries a guide to Taset itself. Ask your agent "how do I turn recording on?", "why was
 nothing recorded this morning?" or "how do I erase everything?" and it answers with the real steps and with what
@@ -183,6 +216,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[desktop,keychain]" pytest
 |---|---|
 | `taset_neo/` | The whole product: store, recorder, search, agent server, desktop app. |
 | `tests/` | The test suite. |
+| `checks/` | Benchmarks, such as how well search finds things. |
 | `desktop/` | Packaging, the installer, and scripted checks of the app's main journeys. |
 | `site/` | The product page. |
 

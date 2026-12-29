@@ -6,6 +6,6 @@ labels: capture
 
 **App and version:**
 
-**What Taset saved for it** (Timeline or `taset search`): nothing / only the window title / partial text
+**What Taset saved for it** (Timeline or `taset context "a word from it"`): nothing / only the window title / partial text
 
 **Version and Mac:**

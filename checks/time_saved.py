@@ -12,7 +12,7 @@ each question in three setups, isolated from the owner's own settings, plugins a
 Each answer is scored against the planted facts; time, turns and cost come from Claude Code's own
 JSON result. No real data is used.
 
-    python neo/checks/time_saved.py --out results.json [--arms none,files,taset] [--runs 1]
+    python checks/time_saved.py --out results.json [--arms none,files,taset] [--runs 1]
 """
 
 from __future__ import annotations
