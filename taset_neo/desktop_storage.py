@@ -46,7 +46,7 @@ class StorageCard(QWidget):
                         "and meetings you added yourself are always kept.", self.keep))
         v.addWidget(d.divider())
         self.free = d.button("Free up space", None, self.compact,
-                             tip="Rebuilds the search index and gives unused space back to the disk")
+                             tip="Indexes repeated text once and gives unused space back to the disk. Nothing is forgotten")
         self.size_row = row("Memory on this Mac", "", self.free)
         v.addWidget(self.size_row)
         v.addWidget(d.divider())
@@ -106,4 +106,4 @@ class StorageCard(QWidget):
         def failed(message):
             self.free.setEnabled(True)
             self.w.say(f"Could not free space right now: {message}", tone="danger")
-        self.w.run_job("Freeing space… this can take a minute", lambda s, _p: s.compact(), done, failed)
+        self.w.run_job("Freeing space… this can take a few minutes, and recording waits", lambda s, _p: s.compact(), done, failed)

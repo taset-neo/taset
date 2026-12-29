@@ -104,6 +104,8 @@ class Dispatch(unittest.TestCase):
             inputs.sys, "platform", "darwin"
         ), mock.patch.object(
             inputs.Path, "exists", return_value=True
+        ), mock.patch(
+            "taset_neo.mac_helpers.tools_installed", return_value=True
         ), mock.patch.object(
             inputs.subprocess, "run", return_value=completed(json.dumps(payload).encode())
         ) as run:

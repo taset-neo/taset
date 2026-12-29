@@ -52,7 +52,7 @@ else
   }
   HOME_DIR="${TASET_CLI_HOME:-$HOME/.taset-neo/cli}"
   BIN_DIR="${TASET_BIN_DIR:-$HOME/.local/bin}"
-  say "Installing into $HOME_DIR with $PYTHON…"
+  say "Installing into $HOME_DIR with ${PYTHON}…"
   "$PYTHON" -m venv "$HOME_DIR"
   "$HOME_DIR/bin/python" -m pip install --quiet --upgrade pip
   "$HOME_DIR/bin/python" -m pip install --quiet --upgrade "$SPEC"

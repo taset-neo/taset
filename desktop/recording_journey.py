@@ -111,7 +111,7 @@ def run():
         # Storage: the kept period is saved, and freeing space runs in the background while recording goes on.
         from taset_neo import retention
         storage = window.controls.storage
-        assert storage.keep.currentText() == "Forever" and "key is a file" in storage.key_row.body.text()
+        assert storage.keep.currentText() == "Forever" and storage.key_row.body.text().startswith("Excerpts are encrypted")
         storage.set_keep(30, confirm=False)
         assert retention.days(store) == 30 and storage.keep.currentText() == "30 days"
         storage.compact()

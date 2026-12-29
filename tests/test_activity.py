@@ -2,7 +2,7 @@
 import argparse
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from taset_neo import activity
@@ -63,7 +63,8 @@ class SessionCore(Base):
         from taset_neo import workflows
         self.store.setting_set("learning", "on")
         for day in (1, 2, 3):
-            when = f"2026-11-{day:02d}T09:00:"
+            # recent days: a pattern last seen more than 45 days ago is withheld
+            when = f"{datetime.now(timezone.utc) - timedelta(days=10 - day):%Y-%m-%d}T09:00:"
             first = reading(app="Desk", title="Inbox", text="Review incoming invoices", at=when + "00Z")
             second = reading(app="Ledger", title="Invoices", text="Invoice approval list", at=when + "10Z")
             session = self.session([first, second], apps=("Desk", "Ledger"), seconds=20)

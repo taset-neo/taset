@@ -139,6 +139,11 @@ def test_codex_chat_started_inside_taset_is_not_read_back(home):
     assert steps == []
 
 
+def test_a_windows_chat_folder_is_recognised_too():
+    assert t._inside_taset(r"C:\Users\ana\.taset-neo\agent-sessions\personal")
+    assert not t._inside_taset(r"C:\Users\ana\work\taset-neo")
+
+
 def test_digest_says_where_what_and_how_it_went(home):
     meta, steps = t.read("claude", claude_session(home))
     text = t.digest(meta, steps)

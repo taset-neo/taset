@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import timezone, datetime, timedelta
 from pathlib import Path
 
 from taset_neo import activity, brief_context as bc
@@ -20,6 +20,16 @@ class ParseWhen(unittest.TestCase):
         self.assertEqual(datetime(2026, 11, 20).astimezone().timestamp(), bc.parse_when("2026-11-20", now))
         with self.assertRaises(ValueError):
             bc.parse_when("soonish", now)
+
+    def test_search_ranges_take_plain_days(self):
+        now = datetime(2026, 11, 27, 15, 0).astimezone().timestamp()
+        day = lambda d: datetime(2026, 11, d).astimezone().isoformat()  # noqa: E731
+        self.assertEqual((day(20), day(21)), bc.parse_range("2026-11-20", "2026-11-20", now))
+        self.assertEqual((day(26), day(27)), bc.parse_range("yesterday", "yesterday", now))
+        self.assertEqual(("", ""), bc.parse_range("", "", now))
+        self.assertEqual(now - 3600, datetime.fromisoformat(bc.parse_range("1h ago", "", now)[0]).timestamp())
+        self.assertEqual("2026-11-20T10:00:00+00:00", datetime.fromisoformat(
+            bc.parse_range("", "2026-11-20T10:00:00Z", now)[1]).astimezone(timezone.utc).isoformat())
 
 
 class Summary(unittest.TestCase):

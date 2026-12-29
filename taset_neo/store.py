@@ -14,30 +14,9 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import workflows, patterns, chronology, recovery, audit
-from . import filesystem, keys, governance
+from . import filesystem, folding, keys, governance, ranking
 from .privacy import scrub, scrub_spans
 from .common import canonical, uid, words
-
-
-def compact_index(db):
-    """Workspaces made before 0.7.2 keep the word index as a table plus a same-sized primary-key index.
-    Rebuild it as a table that is its own index. Returns whether anything changed."""
-    row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='term'").fetchone()
-    if not row or "WITHOUT ROWID" in row[0].upper():
-        return False
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        db.execute("CREATE TABLE term_compact(word TEXT NOT NULL, span TEXT NOT NULL REFERENCES span "
-                   "ON DELETE CASCADE, PRIMARY KEY(word,span)) WITHOUT ROWID")
-        db.execute("INSERT INTO term_compact SELECT word, span FROM term WHERE span IS NOT NULL ORDER BY word, span")
-        db.execute("DROP TABLE term")
-        db.execute("ALTER TABLE term_compact RENAME TO term")
-        db.execute("CREATE INDEX term_span ON term(span)")
-        db.execute("COMMIT")
-    except BaseException:
-        db.execute("ROLLBACK")
-        raise
-    return True
 
 
 class Store:
@@ -69,6 +48,8 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA secure_delete=ON")
         self.db.execute("PRAGMA journal_mode=WAL")
+        if self.db.execute("PRAGMA user_version").fetchone()[0] > folding.VERSION:
+            raise ValueError("newer workspace format")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS source(
           id TEXT PRIMARY KEY, ident TEXT UNIQUE, version INTEGER NOT NULL,
@@ -79,16 +60,15 @@ class Store:
         CREATE INDEX IF NOT EXISTS span_source ON span(source);
         CREATE TABLE IF NOT EXISTS applicability(
           span TEXT PRIMARY KEY REFERENCES span ON DELETE CASCADE, task TEXT, expires REAL);
-        CREATE TABLE IF NOT EXISTS term(
-          word TEXT NOT NULL, span TEXT NOT NULL REFERENCES span ON DELETE CASCADE, PRIMARY KEY(word,span))
-          WITHOUT ROWID;
-        CREATE INDEX IF NOT EXISTS term_span ON term(span);
         CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS erased(ident TEXT PRIMARY KEY, erased_at REAL NOT NULL);
         """)
-        if self.db.execute("PRAGMA user_version").fetchone()[0] > 1:
-            raise ValueError("newer workspace format")
-        self.db.execute("PRAGMA user_version=1")
+        if not self.db.execute("PRAGMA user_version").fetchone()[0]:
+            with self.tx():
+                if not self.db.execute("PRAGMA user_version").fetchone()[0]:  # not set up by another process meanwhile
+                    folding.create(self.db)
+                    from .privacy import RULES_VERSION
+                    self.setting_set("privacy_rules", str(RULES_VERSION))  # nothing here predates today's rules
         workflows.initialize(self)
         patterns.initialize(self)
         chronology.initialize(self)
@@ -120,12 +100,34 @@ class Store:
             self.key, domain.encode() + b"\0" + data, hashlib.sha256
         ).hexdigest()
 
-    def seal(self, identity, obj):
+    def seal(self, identity, obj, small=False):
         nonce = secrets.token_bytes(12)
-        return nonce + self.cipher.encrypt(nonce, canonical(obj), identity.encode())
+        data = folding.pack(canonical(obj)) if small else canonical(obj)
+        return nonce + self.cipher.encrypt(nonce, data, identity.encode())
 
     def open(self, identity, blob):
-        return json.loads(self.cipher.decrypt(blob[:12], blob[12:], identity.encode()))
+        return json.loads(folding.unpack(self.cipher.decrypt(blob[:12], blob[12:], identity.encode())))
+
+    def _save_span(self, ref, sid, pos, item):
+        if folding.active(self.db):
+            self.db.execute("INSERT INTO span(id,source,pos,body,passage) VALUES(?,?,?,?,?)",
+                            (ref, sid, pos, self.seal(ref, item, small=True), folding.passage(self, item["text"])))
+            return
+        self.db.execute("INSERT INTO span(id,source,pos,body) VALUES(?,?,?,?)", (ref, sid, pos, self.seal(ref, item)))
+        self.db.executemany("INSERT INTO term VALUES(?,?)",
+                            ((self.tag("term", w.encode()), ref) for w in words(item["text"])))
+
+    def _reword_span(self, ref, item):
+        """Replace an excerpt's content and its search words. The caller holds the transaction."""
+        text = item.get("text", "")
+        if folding.active(self.db):
+            self.db.execute("UPDATE span SET body=?, passage=? WHERE id=?",
+                            (self.seal(ref, item, small=True), folding.passage(self, text), ref))
+            return
+        self.db.execute("UPDATE span SET body=? WHERE id=?", (self.seal(ref, item), ref))
+        self.db.execute("DELETE FROM term WHERE span=?", (ref,))
+        self.db.executemany("INSERT OR IGNORE INTO term VALUES(?,?)",
+                            ((self.tag("term", w.encode()), ref) for w in words(text)))
 
     def setting(self, name, default=None):
         if name == "learning" and not governance.learning_allowed():
@@ -187,10 +189,7 @@ class Store:
             )
             for pos, item in enumerate(spans):
                 ref = f"{sid}.{version}.{pos + 1}"
-                self.db.execute(
-                    "INSERT INTO span VALUES(?,?,?,?)",
-                    (ref, sid, pos, self.seal(ref, item)),
-                )
+                self._save_span(ref, sid, pos, item)
                 chronology.index(self, ref, item)
                 if item.get("task") or item.get("expires"):
                     self.db.execute(
@@ -203,10 +202,6 @@ class Store:
                             item.get("expires"),
                         ),
                     )
-                self.db.executemany(
-                    "INSERT INTO term VALUES(?,?)",
-                    ((self.tag("term", w.encode()), ref) for w in words(item["text"])),
-                )
             if kind == "session" and self.setting("learning") == "on":
                 patterns.index_session(self, sid, version, spans)
             elif kind == "window" and self.setting("learning") == "on":
@@ -275,8 +270,6 @@ class Store:
         tokens = sorted(all_tokens - stop or all_tokens)[:64]
         if not tokens or not 1 <= limit <= 20:
             raise ValueError("provide a query and a limit of 1–20")
-        tags = [self.tag("term", w.encode()) for w in tokens]
-        slots = ",".join("?" for _ in tags)
         start, end = chronology.instant(since), chronology.instant(until)
         if start is not None and end is not None and start >= end:
             raise ValueError("since must precede until")
@@ -290,23 +283,19 @@ class Store:
             bound_values.append(end)
         join = "JOIN event_time e ON e.span=p.id" if bounds else ""
         with self.tx(read_only=not learn):
-            rows = self.db.execute(
-                f"""SELECT p.id,p.source,count(*) AS hits,s.changed
-              FROM term t JOIN span p ON p.id=t.span JOIN source s ON s.id=p.source
-              LEFT JOIN applicability a ON a.span=p.id
-              {join}
-              WHERE t.word IN ({slots}) AND (?=0 OR s.agent=1)
-              AND (a.task IS NULL OR a.task=?) AND (a.expires IS NULL OR a.expires>?)
-              {bounds}
-              GROUP BY p.id ORDER BY hits DESC,s.changed DESC,p.pos LIMIT 300""",
-                (
-                    *tags,
-                    int(agent),
-                    self.tag("task", task.casefold().encode()),
-                    time.time(),
-                    *bound_values,
-                ),
-            )
+            allowed = (int(agent), self.tag("task", task.casefold().encode()), time.time(), *bound_values)
+            access = f"""(?=0 OR s.agent=1) AND (a.task IS NULL OR a.task=?)
+              AND (a.expires IS NULL OR a.expires>?) {bounds}"""
+            if folding.active(self.db):
+                rows = ranking.best(self, tokens, access, allowed, join)
+            else:  # a workspace that has not been compacted yet: count matching words
+                rows = self.db.execute(
+                    f"""SELECT p.id,p.source,count(*) AS hits,s.changed
+                  FROM term t JOIN span p ON p.id=t.span JOIN source s ON s.id=p.source
+                  LEFT JOIN applicability a ON a.span=p.id {join}
+                  WHERE t.word IN ({",".join("?" for _ in tokens)}) AND {access}
+                  GROUP BY p.id ORDER BY hits DESC,s.changed DESC,s.rowid DESC,p.pos LIMIT 300""",
+                    (*(self.tag("term", w.encode()) for w in tokens), *allowed))
             items = []
             seen = set()
             readings = set()  # one hit per screen reading: its other paragraphs are the same moment
@@ -369,16 +358,19 @@ class Store:
         return {"deleted": sid}
 
     def compact(self):
-        """Rewrite an older workspace's word index as one copy instead of two, then give freed space back
-        to the disk. Safe to run again; other Taset processes wait while it runs."""
+        """Index repeated text once and compress excerpts (see folding.py), then give freed space back to the
+        disk. No excerpt, citation or time is lost. Safe to run again; other Taset processes wait meanwhile."""
         files = [self.directory / n for n in ("memory.db", "memory.db-wal")]
         size = lambda: sum(f.stat().st_size for f in files if f.exists())  # noqa: E731
         before = size()
-        rebuilt = compact_index(self.db)
+        folded = folding.convert(self)
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        pages, unused, page = (self.db.execute(f"PRAGMA {n}").fetchone()[0]
+                               for n in ("page_count", "freelist_count", "page_size"))
+        folding.need_room(self, 2 * (pages - unused) * page + 10_000_000)  # VACUUM writes a copy, then the file
         self.db.execute("VACUUM")
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        return {"index_rebuilt": rebuilt, "bytes_before": before, "bytes_after": size()}
+        return {"folded": folded, "bytes_before": before, "bytes_after": size()}
 
     def rescrub_needed(self):
         from .privacy import RULES_VERSION
@@ -412,10 +404,7 @@ class Store:
             if changed:
                 with self.tx():
                     for ref, clean in changed:
-                        self.db.execute("UPDATE span SET body=? WHERE id=?", (self.seal(ref, clean), ref))
-                        self.db.execute("DELETE FROM term WHERE span=?", (ref,))
-                        self.db.executemany("INSERT OR IGNORE INTO term VALUES(?,?)",
-                                            ((self.tag("term", w.encode()), ref) for w in words(clean.get("text", ""))))
+                        self._reword_span(ref, clean)
                         if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='embedding'").fetchone():
                             self.db.execute("DELETE FROM embedding WHERE ref=?", (ref,))  # recomputed on next run
                 counts["excerpts_cleaned"] += len(changed)

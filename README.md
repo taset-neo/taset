@@ -75,6 +75,9 @@ recorder:
   carry on. `taset record` is the same recorder with no prompt, for a spare tab.
 - **Type a question** to search your memory, with where each line came from. `/help` lists the rest: `/status`,
   `/pause`, `/today`, `/note`, `/exclude`, `/connect`, `/share`, `/ask`.
+- **`taset compact`** makes a large memory much smaller without forgetting anything: repeated text is kept once and
+  the rest is compressed. Update the app and the Terminal version to 0.7.5 and restart your agents first; older
+  versions cannot open a compacted memory. In the app it is Settings, then Free up space.
 - **`taset reset`** erases everything Taset remembers on this computer, after you type the word `reset`.
 
 Two things to know on a Mac:

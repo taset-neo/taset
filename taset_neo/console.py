@@ -587,7 +587,7 @@ class Session:
         cfg = recorder.settings(store)
         ui.say("  " + self.line())
         sources = store.sources()
-        ui.say(f"  Memory: {len(sources)} items, {sum(1 for s in sources if s['agent'])} shared with agents, "
+        ui.say(f"  Memory: {len(sources)} item{'' if len(sources) == 1 else 's'}, {sum(1 for s in sources if s['agent'])} shared with agents, "
                f"in {_short(store.directory)}")
         ui.say("  New recordings: " + ("shared with agents" if cfg["share"] else "private"))
         if cfg["on"] and self.rec:
@@ -716,6 +716,10 @@ def run(home, workspace, ui=None, again=False, **options):
             ui.wrap(ui.dim("Removing passwords and keys from older memory with this version's privacy rules, "
                            "in the background. Agents already get scrubbed answers meanwhile."))
             threading.Thread(target=_rescrub, args=(home, workspace), name="taset-rescrub", daemon=True).start()
+        from . import folding, retention
+        if not folding.active(store.db) and retention.size(store) > 200e6:
+            ui.wrap(ui.dim(f"Memory uses {retention.size(store) / 1e9:.1f} GB. `taset compact` makes it much smaller "
+                           "and forgets nothing. Close other Taset windows first; they need this version afterwards."))
         session.start_recorder()
         cfg = recorder.settings(store)
         waited = 0.0

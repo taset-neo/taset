@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import agent_traces, commands, watch, meeting, traces, decisions, activity, signed_traces
 from .inputs import read_input
+from . import __version__
 from .store import Store, uid
 
 
@@ -22,6 +23,7 @@ def parser():
         "--home", default=os.environ.get("TASET_HOME", str(Path.home() / ".taset-neo"))
     )
     p.add_argument("--workspace", default="personal")
+    p.add_argument("--version", action="version", version=f"taset {__version__}")
     sub = p.add_subparsers(dest="cmd", required=False)
     sub.add_parser("record", help="record continuously in this terminal until Ctrl+C")
     sub.add_parser("setup", help="ask the first-run questions again")

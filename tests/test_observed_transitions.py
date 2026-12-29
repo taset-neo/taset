@@ -1,11 +1,13 @@
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from taset_neo import patterns, workflows
 from taset_neo.store import Store
 
 A, B = "Ledger · Open items", "Ledger · Approvals"
+START = datetime.now(timezone.utc) - timedelta(days=20)  # recent: older patterns are withheld as dormant
 
 
 class ObservedTransitionsTest(unittest.TestCase):
@@ -20,7 +22,7 @@ class ObservedTransitionsTest(unittest.TestCase):
     def capture(self, session, day, titles=(A, B), app="Books", text="note"):
         spans = []
         for minute, title in enumerate(titles):
-            at = f"2026-11-{day:02d}T09:{minute:02d}:00Z"
+            at = f"{START + timedelta(days=day):%Y-%m-%d}T09:{minute:02d}:00Z"
             for line in (f"{text} {title}", "second line"):
                 spans.append({"text": line, "locator": f"{at} · {title}", "captured_at": at,
                               "application": app})

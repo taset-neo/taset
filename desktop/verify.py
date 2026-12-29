@@ -63,7 +63,7 @@ def verify(folder):
         assert "memory_status" in check["server"]["tools"]
         # Storage: recordings are kept forever unless the owner chooses, and a new workspace is already compact.
         assert json.loads(subprocess.check_output([*args, "keep", "status"], text=True))["keep_days"] == 0
-        assert json.loads(subprocess.check_output([*args, "compact"], text=True))["index_rebuilt"] is False
+        assert json.loads(subprocess.check_output([*args, "compact"], text=True))["folded"] is False
         # In-app agents, simulator and usage signals work packaged.
         listing = subprocess.check_output([*args, "chat"], text=True)
         assert ("Claude Code" in listing and "Hermes" in listing) or "more agents are supported" in listing, listing

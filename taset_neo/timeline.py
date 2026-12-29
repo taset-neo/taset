@@ -19,6 +19,7 @@ CHANNELS = {
     "agent": "Agent work",
 }
 MAX_SCAN = 5000
+_YEAR_ONE = 62135596800  # seconds from year 1 to 1970, so earlier times are not rounded the wrong way
 ROW_CAP = 500_000  # index rows looked at for one range; only the rows kept are decrypted
 EXCERPT = 300
 _MEETING_NAME = re.compile(r"^(?P<app>.*) meeting · (?:screen|microphone|system)$")
@@ -192,24 +193,31 @@ def reading_text(store, source, *, agent=False):
 
 def days(store, *, agent=False, tz=None):
     """Calendar days with dated evidence, newest first."""
+    # Counted by the database in quarter hours (every time zone's midnight falls on one) from the time index
+    # alone, then what this reader may not see is taken off: usually little or nothing, so this stays fast.
+    bucket = f"CAST((at+{_YEAR_ONE})/900 AS INTEGER)"
+    with store.tx(read_only=True):
+        blocks = dict(store.db.execute(f"SELECT {bucket}, count(*) FROM event_time GROUP BY 1").fetchall())
+        hidden = store.db.execute(
+            f"""SELECT {bucket}, count(*) FROM event_time WHERE span IN (
+              SELECT span FROM applicability WHERE task IS NOT NULL AND task!=? OR expires IS NOT NULL AND expires<=?
+              UNION SELECT p.id FROM source s JOIN span p ON p.source=s.id WHERE ?=1 AND s.agent=0) GROUP BY 1""",
+            (store.tag("task", b""), time.time(), int(agent))).fetchall()
+    for block, n in hidden:
+        blocks[block] -= n
     counts = {}
-    for row in store.db.execute(
-        """SELECT e.at FROM event_time e JOIN span p ON p.id=e.span
-        JOIN source s ON s.id=p.source LEFT JOIN applicability a ON a.span=p.id
-        WHERE (?=0 OR s.agent=1) AND (a.task IS NULL OR a.task=?)
-        AND (a.expires IS NULL OR a.expires>?)""",
-        (int(agent), store.tag("task", b""), time.time()),
-    ):
-        key = _local(row["at"], tz).date().isoformat()
-        counts[key] = counts.get(key, 0) + 1
+    for block, n in blocks.items():
+        if n:
+            key = _local(block * 900 - _YEAR_ONE, tz).date().isoformat()
+            counts[key] = counts.get(key, 0) + n
     return [{"day": d, "events": counts[d]} for d in sorted(counts, reverse=True)]
 
 
 def undated_sources(store):
     """Sources with no span carrying a recorded time (they never appear on a day)."""
     return store.db.execute(
-        """SELECT count(*) FROM source WHERE id NOT IN
-        (SELECT p.source FROM span p JOIN event_time e ON e.span=p.id)"""
+        """SELECT count(*) FROM source s WHERE NOT EXISTS
+        (SELECT 1 FROM span p JOIN event_time e ON e.span=p.id WHERE p.source=s.id)"""
     ).fetchone()[0]
 
 

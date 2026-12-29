@@ -208,7 +208,7 @@ def _inside_taset(cwd, taset_home=None):
     """A chat started inside Taset (its folder is under Taset's home): already in memory as a chat, and it
     may have read private memory."""
     cwd = str(cwd or "")
-    if "/.taset-neo/" in cwd:
+    if "/.taset-neo/" in cwd.replace("\\", "/"):  # Windows paths too
         return True
     return bool(taset_home) and bool(cwd) and Path(cwd).is_relative_to(Path(taset_home))
 

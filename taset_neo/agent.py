@@ -92,15 +92,22 @@ def make_server(store, read_only=False, private=False, **settings):
         channel: str = "",
         max_chars: int = 400,
     ) -> dict[str, object]:
-        """Find excerpts that mention something specific (a name, project, decision). Start with limit=5. Optional ISO timestamps with timezone filter event time in [since, until); undated evidence is excluded from time-filtered searches. Optional channel (screen, microphone, system, note, …). Each excerpt is trimmed to max_chars (0 = full text; use evidence_read for one full excerpt). For 'what was I doing' questions use activity_summary instead."""
-        from .brief_context import compact_items
+        """Find excerpts that mention something specific (a name, project, decision). Start with limit=5. Optional since/until filter by when it happened: '2026-12-13' (that whole day), 'yesterday', '3h ago' or ISO 8601; undated evidence is excluded from time-filtered searches. Optional channel (screen, microphone, system, note, …). Each excerpt is trimmed to max_chars (0 = full text; use evidence_read for one full excerpt). For 'what was I doing' questions use activity_summary instead."""
+        from .brief_context import compact_items, parse_range
 
         request = {"query": query, "limit": limit, "task": task, "since": since, "until": until, "channel": channel}
 
         def found():
-            result = store.search(query, governance.agent_limit(limit), agent=agent, task=task, since=since,
-                                  until=until, channel=channel or None, learn=not read_only)
-            return {**result, "items": compact_items(result.get("items", []), max(0, max_chars), query)}
+            start, end = parse_range(since, until)
+            result = store.search(query, governance.agent_limit(limit), agent=agent, task=task, since=start,
+                                  until=end, channel=channel or None, learn=not read_only)
+            items = compact_items(result.get("items", []), max(0, max_chars), query)
+            if items:
+                return {**result, "items": items}
+            return {**result, "items": items, "hint": "No shared evidence has any of these words"
+                    + (" in that time range. Widen since/until, or" if since or until else ". Try")
+                    + " other words for the same thing. If that finds nothing, tell the user; memory_status shows "
+                      "whether sources are private."}
         return run(ctx, "context_search", request, found)
 
     @server.tool()
@@ -114,19 +121,15 @@ def make_server(store, read_only=False, private=False, **settings):
         channel: str = "",
     ) -> dict[str, object]:
         """Retrieve one cited context packet for 1–5 alternate phrasings. For example, search both a user-facing term and its project-specific synonym. Source access and temporal scope apply to every phrase."""
+        from .brief_context import parse_range
         from .retrieval import context_packet as retrieve
 
         request = {"queries": queries, "limit": limit, "task": task, "since": since, "until": until, "channel": channel}
-        return run(ctx, "context_packet", request, lambda: retrieve(
-            store,
-            queries,
-            governance.agent_limit(limit),
-            agent=agent,
-            task=task,
-            since=since,
-            until=until,
-            channel=channel or None,
-        ))
+        def found():
+            start, end = parse_range(since, until)
+            return retrieve(store, queries, governance.agent_limit(limit), agent=agent, task=task, since=start,
+                            until=end, channel=channel or None)
+        return run(ctx, "context_packet", request, found)
 
     if store.setting("semantic_model"):
 
@@ -135,10 +138,13 @@ def make_server(store, read_only=False, private=False, **settings):
             query: str, ctx: Context, task: str = "", since: str = "", until: str = ""
         ) -> dict[str, object]:
             """Find semantically similar English evidence from an owner-built local index, preserving the same source grants."""
+            from .brief_context import parse_range
             from .semantic import search
 
-            return run(ctx, "semantic_search", {"query": query, "task": task, "since": since, "until": until},
-                       lambda: search(store, query, agent=agent, task=task, since=since, until=until))
+            def found():
+                start, end = parse_range(since, until)
+                return search(store, query, agent=agent, task=task, since=start, until=end)
+            return run(ctx, "semantic_search", {"query": query, "task": task, "since": since, "until": until}, found)
 
     @server.tool()
     def evidence_read(citation: str, ctx: Context, task: str = "") -> dict[str, object]:
@@ -180,13 +186,13 @@ def make_server(store, read_only=False, private=False, **settings):
     @server.tool()
     def activity_summary(start_time: str, ctx: Context, end_time: str = "now") -> dict[str, object]:
         """Usually the right FIRST call for any time-range question: 'what was I doing?', 'what did I do 5 minutes ago?', 'recap my morning', 'how long on X?'. Summarize the result for the user as what they worked on, in order, not as a list of windows. Returns estimated active minutes per app and the stretches of time spent in each window (from, to, app, window, site, one short excerpt, citation), plus meetings and notes in the range: a compact view, usually enough without follow-up calls. Times: ISO 8601, 'now', 'today', 'yesterday', 'YYYY-MM-DD', or relative like '15m ago' / '3h ago'."""
-        from .brief_context import parse_when, summary
+        from .brief_context import parse_range, parse_when, summary
 
+        def found():
+            start, end = parse_range(start_time or "now", end_time or "now")
+            return summary(store, parse_when(start), parse_when(end), agent=agent)
         request = {"start_time": start_time, "end_time": end_time}
-        return run(ctx, "activity_summary", request, lambda: summary(
-            store, parse_when(start_time), parse_when(end_time) + (1 if end_time in ("", "now") else 0),
-            agent=agent))
-
+        return run(ctx, "activity_summary", request, found)
 
     @server.tool()
     def timeline_day(day: str, ctx: Context, channels: list[str] | None = None) -> dict[str, object]:

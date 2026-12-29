@@ -55,6 +55,22 @@ def parse_when(text, now=None):
     return stamp.timestamp()
 
 
+def parse_range(since, until, now=None):
+    """The same words as ``parse_when`` for a search's since/until, as ISO text ("" stays open). A plain day in
+    ``until`` includes that day, so since=until=2026-12-13 means all of the 13th."""
+    def text(value, end=False):
+        if not str(value or "").strip():
+            return ""
+        at = datetime.fromtimestamp(parse_when(value, now)).astimezone()
+        low = str(value).strip().lower()
+        if end and (low in ("today", "yesterday") or re.fullmatch(r"\d{4}-\d{2}-\d{2}", low)):
+            at = datetime.combine(at.date() + timedelta(days=1), datetime.min.time()).astimezone()
+        elif end and low == "now":
+            at += timedelta(seconds=1)
+        return at.isoformat()
+    return text(since), text(until, end=True)
+
+
 def _clock(at, other):
     """HH:MM, with the weekday when the two moments fall on different days."""
     a, b = datetime.fromtimestamp(at).astimezone(), datetime.fromtimestamp(other).astimezone()

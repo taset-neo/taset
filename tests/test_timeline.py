@@ -1,8 +1,11 @@
 import json
+import sys
 import tempfile
 import unittest
-from datetime import timedelta, timezone
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from taset_neo import meeting, timeline
 from taset_neo.store import Store
@@ -65,6 +68,23 @@ class Timeline(unittest.TestCase):
         self.store.ingest("note", [{"text": "no time", "locator": "n"}], "note-1", False, "note")
         self.assertEqual([{"day": "2026-11-26", "events": 3}], timeline.days(self.store, tz=IST))
         self.assertEqual(1, timeline.day(self.store, "2026-11-26", tz=IST)["undated_sources"])
+
+    def test_day_list_matches_a_row_by_row_count_in_every_zone(self):
+        spans = lambda at, **more: [{"text": f"note {at}", "locator": "n", "recorded_at": at, **more}]  # noqa: E731
+        moments = ["2026-11-24T18:29:59Z", "2026-11-24T18:30:00Z", "2026-11-24T23:59:59.9Z", "2026-11-25T00:00:00Z",
+                   "2026-03-08T09:59:59Z", "2026-03-08T10:00:00Z", "1969-12-31T23:50:00Z", "2026-11-25T18:14:59Z"]
+        for n, at in enumerate(moments):
+            self.store.ingest(f"n{n}", spans(at), f"n{n}", n % 2 == 0, "note")
+        self.store.ingest("task", spans(moments[0], task="ship"), "task", True, "note")
+        self.store.ingest("gone", spans(moments[0], expires=1.0), "gone", True, "note")
+        rows = self.store.db.execute("""SELECT e.at, s.agent, a.task, a.expires FROM event_time e JOIN span p ON p.id=e.span
+            JOIN source s ON s.id=p.source LEFT JOIN applicability a ON a.span=p.id""").fetchall()
+        for tz in (IST, timezone.utc, timezone(timedelta(hours=5, minutes=45)), timezone(-timedelta(hours=9, minutes=30)),
+                   *([] if sys.platform == "win32" else [ZoneInfo("America/Los_Angeles")])):  # Windows has no zone data
+            for agent in (False, True):
+                expected = Counter(datetime.fromtimestamp(r["at"], tz).date().isoformat() for r in rows
+                                   if not r["task"] and not r["expires"] and (r["agent"] or not agent))
+                self.assertEqual(dict(expected), {d["day"]: d["events"] for d in timeline.days(self.store, agent=agent, tz=tz)})
 
     def test_channel_filter_and_truncation(self):
         only = timeline.day(self.store, "2026-11-25", tz=timezone.utc, channels={"microphone"})

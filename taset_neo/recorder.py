@@ -161,21 +161,26 @@ ACTIVE_STATES = ("recording", "paused", "starting", NO_PERMISSION)
 
 
 def claim(directory):
-    """Take the one recorder place for a workspace. An open file to keep, True where there are no locks, or None.
+    """Take the one recorder place for a workspace. An open file to keep, True if no lock file can be made, or None.
 
     Two recorders (the app and a terminal, or two terminals) would save every reading twice. The place is
     held for as long as the file stays open and is freed by itself if the program dies.
     """
     try:
         import fcntl
-    except ImportError:  # Windows: one app, no terminal recorder
-        return True
+    except ImportError:
+        fcntl = None
+        import msvcrt
     try:
         handle = open(Path(directory) / LOCK_FILE, "a+")
     except OSError:
         return True  # a folder that cannot hold the file must not stop recording
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if fcntl:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
         handle.close()
         return None

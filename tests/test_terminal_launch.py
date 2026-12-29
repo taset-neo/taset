@@ -32,6 +32,7 @@ class TerminalLaunch(unittest.TestCase):
 class AppCopies(unittest.TestCase):
     """Someone who uses Claude Code only inside the Claude desktop app still has a usable command line."""
 
+    @unittest.skipIf(sys.platform == "win32", "the Claude app keeps this copy on a Mac only")
     def test_newest_desktop_copy_is_found(self):
         import os, tempfile, time
         from pathlib import Path

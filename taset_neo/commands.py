@@ -8,7 +8,7 @@ def extend(sub):
     sub.add_parser("keep", help="how long recordings and agent work are kept (notes and imports always stay)"
                    ).add_argument("days", choices=["status", "forever", "30", "90", "180", "365"])
     sub.add_parser("rescrub", help="remove passwords and keys from what was saved under older privacy rules")
-    sub.add_parser("compact", help="shrink the workspace file (rebuilds an older word index, frees unused space)")
+    sub.add_parser("compact", help="shrink the workspace file: repeated text is indexed once, nothing is forgotten")
     sub.add_parser("protect-key").add_argument(
         "mode", choices=["file", "keychain", "dpapi"]
     )
@@ -76,6 +76,17 @@ def dispatch(s, a):
     if a.cmd == "rescrub":
         return s.rescrub()
     if a.cmd == "compact":
+        from . import folding, recorder
+
+        # A Taset from before this format, still open, could not save once the format changes.
+        if not folding.active(s.db) and recorder.running_elsewhere(s.directory):
+            raise ValueError("Taset is recording in another window or in the app. Quit it, then run taset compact again")
+        import sys
+        from .retention import size
+
+        if not folding.active(s.db) and size(s) > 50e6:
+            print("Making memory smaller. About a minute and a half for each gigabyte; stopping it is safe and changes nothing.",
+                  file=sys.stderr)
         return s.compact()
     if a.cmd == "keep":
         from . import retention

@@ -105,6 +105,8 @@ def test_rescrub_cleans_what_older_rules_saved(tmp_path, monkeypatch):
     s.ingest("deploy DB_PASSWORD=OldLeakValue77", [{"text": "env shows DB_PASSWORD=OldLeakValue77 for prod"}],
              identity="t/1")
     monkeypatch.undo()
+    assert not s.rescrub_needed()  # a new workspace starts under today's rules: nothing older to clean
+    s.setting_set("privacy_rules", "1")  # as a workspace from 0.7.2 is
     assert s.rescrub_needed()
     assert s.search("OldLeakValue77")["items"]
     counts = s.rescrub()
